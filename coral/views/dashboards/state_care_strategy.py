@@ -1,9 +1,9 @@
-from dateutil import parser
 from django.db.models import CharField, Exists, OuterRef, Subquery, TextField, UUIDField, Value
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Cast, Coalesce
 from arches.app.models.models import ResourceInstance, TileModel
 from coral.views.dashboards.base_strategy import TaskStrategy
+from coral.views.dashboards.dashboard_utils import format_date
 from coral.utils.reference_values import reference_label
 from querysets_shim.adapter import admin
 from querysets_shim.values import EMPTY, active_language, descriptor_names, values_by_resource, related_resource_ids
@@ -46,15 +46,6 @@ SOURCES = [
 
 BLANK = Value('', output_field=TextField())
 SORT_COLUMNS = {'displayname': 'sort_name', 'completed_on_date': 'sort_date', 'completed_by': 'sort_by'}
-
-
-def format_date(value):
-    if not value:
-        return None
-    try:
-        return parser.parse(str(value)).strftime("%d-%m-%Y")
-    except (ValueError, OverflowError):
-        return None
 
 
 def first_resource_id(node_id):

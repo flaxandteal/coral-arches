@@ -1,9 +1,8 @@
-from dateutil import parser
 from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.db.models.fields.json import KeyTextTransform
 from arches.app.models.models import ResourceInstance, TileModel
 from coral.views.dashboards.base_strategy import TaskStrategy
-from coral.views.dashboards.dashboard_utils import Utilities
+from coral.views.dashboards.dashboard_utils import Utilities, format_date
 from coral.utils.reference_values import reference_label
 from querysets_shim.adapter import admin
 from querysets_shim.values import EMPTY, active_language, values_by_resource, related_resource_ids
@@ -13,15 +12,6 @@ LICENCE_ALIASES = [
     'report_classification_type', 'licensee', 'employing_body', 'associated_activities',
 ]
 SORT_COLUMNS = {'resourceinstance__createdtime': 'createdtime', 'valid_until_date': 'sort_valid_until'}
-
-
-def format_date(value):
-    if not value:
-        return None
-    try:
-        return parser.parse(str(value)).strftime("%d-%m-%Y")
-    except (ValueError, OverflowError):
-        return None
 
 
 class ExcavationTaskStrategy(TaskStrategy):
@@ -62,8 +52,10 @@ class ExcavationTaskStrategy(TaskStrategy):
             if filter != 'all':
                 licences = licences.filter(has_status(filter))
 
+            # A licence can hold several decision tiles; use the first one with a date, as the card does.
             valid_until = tiles_of('valid_until_date').annotate(
-                valid_until_date=KeyTextTransform(str(nodes['valid_until_date'].nodeid), 'data'))
+                valid_until_date=KeyTextTransform(str(nodes['valid_until_date'].nodeid), 'data'),
+            ).filter(valid_until_date__isnull=False).order_by('sortorder', 'tileid')
             licences = licences.annotate(sort_valid_until=Subquery(valid_until.values('valid_until_date')[:1]))
 
             total_resources = counts.get(filter, tallies['total'])
@@ -130,7 +122,7 @@ class ExcavationTaskStrategy(TaskStrategy):
             'sitename': next((name for name in site_names if name), None),
             'createdat': str(prefetched['created'][resource_id]),
             'cmreference': values.get('cm_reference_number'),
-            'validuntildate': format_date(values.get('valid_until_date')),
+            'validuntildate': format_date(next((date for date in values.all('valid_until_date') if date), None)),
             'employingbody': self.names(values.get('employing_body'), prefetched['bodies'], 'organization_name'),
             'nominateddirectors': self.names(values.get('licensee'), prefetched['people'], 'full_name'),
             'reportstatus': reference_label(values.get('report_classification_type')) or None,

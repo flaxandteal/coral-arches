@@ -1,6 +1,5 @@
 from django.views.generic import View
 from django.http import JsonResponse
-from django.db.models import Q
 from arches.app.models.models import TileModel
 from querysets_shim.adapter import admin
 from coral.utils.group_members import groups_containing
@@ -19,7 +18,7 @@ class Dashboard(View):
             sort_by = request.GET.get('sortBy', None)
             sort_order = request.GET.get('sortOrder', None)
             filter = request.GET.get('filterBy', None)
-            page = int(request.GET.get('page', 1))
+            page = max(int(request.GET.get('page', 1)), 1)
             items_per_page = int(request.GET.get('itemsPerPage', 10))
 
             strategies = []
@@ -32,7 +31,7 @@ class Dashboard(View):
                 return JsonResponse({"error": "No valid strategy found"}, status=404)
 
             if dashboard:
-                chosen = next((s for s in strategies if s['name'] == dashboard), None)
+                chosen = next((candidate for candidate in strategies if candidate['name'] == dashboard), None)
                 if chosen is None:
                     return JsonResponse({"error": "User not in group"}, status=404)
             else:
@@ -81,9 +80,8 @@ class Dashboard(View):
         from querysets_shim.models import Person
 
         account = Person._._node_objects_by_alias()['user_account']
-        node = str(account.nodeid)
         person_id = TileModel.objects.filter(
-            Q(**{f'data__{node}': user_id}) | Q(**{f'data__{node}': str(user_id)}),
             nodegroup_id=account.nodegroup_id,
+            **{f'data__{account.nodeid}': user_id},
         ).values_list('resourceinstance_id', flat=True).first()
         return str(person_id) if person_id else None
