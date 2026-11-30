@@ -22,6 +22,14 @@ everything under it into `changelogs/vX.Y.Z.md` and leaves the headings empty ag
 ## Unreleased
 
 ### Changes
+- fix(workflows): Licensing grants a licence number again with legacy numbers present, its Summary and cover letter read the v8 nodes, licence letters find their templates, Communications rows save, and Record Decision fills Valid Until again
+- fix(workflows): a double click on a multi-row step's save no longer creates every new row twice
+- fix(workflows): multi-row steps keep their field defaults for every row, not just the first
+- fix(workflows): an empty multi-row step can be skipped again, a rejected save can be retried, and date fields clear between entries
+- fix(workflows): Communication Date starts on today, Extension Applied is read-only, Actual Start Date can be in the future, and Record Decision keeps an extension's Valid Until
+- test(cypress): the licensing spec follows its UAT checklist, with seeded directors for the open-application counts
+- fix(workflows): an approved licence extension updates Valid Until, a declined transfer of licence no longer moves the licence, and saving a licence report no longer takes ~8s
+- fix(workflows): the licence cover letter loads in full, shows who decided it, and escapes names and addresses; the open-applications check no longer errors
 - fix(workflows): State Care Initial Step shows the asset's SMR number locked, and Open Selected lists every survey for the chosen asset
 - test(cypress): archive cataloguing spec follows its UAT checklist
 - fix(workflows): Excavation Site Visit shows the licence details, and its launcher lists every site visit by its ESV reference

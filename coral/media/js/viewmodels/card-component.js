@@ -304,14 +304,20 @@ export default function(params) {
                 ...options.config
               });
             }
+            const nodeOptions = {...options}
             if (options?.node) {
                 const originalNode = params.form.nodeLookup[nodeId];
-                options.node = Object.assign(
-                    originalNode,
-                    options.node
-                );
+                const { config = {}, ...nodeProperties } = options.node;
+                // NodeModel config holds one observable per key; replacing the object would drop the node's own config.
+                Object.entries(config).forEach(([key, value]) => {
+                    if (ko.isObservable(originalNode.config[key])) {
+                        originalNode.config[key](value);
+                    } else {
+                        originalNode.config[key] = ko.observable(value);
+                    }
+                });
+                nodeOptions.node = Object.assign(originalNode, nodeProperties);
             }
-            const nodeOptions = {...options}
             if(options?.asObservable) {
               Object.entries(options.asObservable).forEach(([key, value]) => {
                   nodeOptions[key] = ko.observable(value);
