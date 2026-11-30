@@ -17,11 +17,12 @@ const LICENCE_NUMBER_VALUE_NODE = "9a9e198c-c502-11ee-af34-0242ac180006"
 
 CardComponentViewModel.apply(this, [params]);
 
-  this.hasLicenceNumber = ko.observable(false)
+  // null until the lookup returns: loading the saved Issue Date must not recalculate a granted licence's Valid Until.
+  this.hasLicenceNumber = ko.observable(null)
 
   if (this.tile.data[ISSUE_DATE_NODE] && ko.isObservable(this.tile.data[ISSUE_DATE_NODE])) {
     this.tile.data[ISSUE_DATE_NODE].subscribe(issueDate => {
-      if (this.hasLicenceNumber()) return
+      if (this.hasLicenceNumber() !== false) return
       const validUntilDate = this.addSixMonths(issueDate)
       this.tile.data[VALID_UNTIL_NODE](validUntilDate)
     })
@@ -113,6 +114,15 @@ CardComponentViewModel.apply(this, [params]);
     }
   };
 
+  // The step restores the values saved with it once it has loaded, which can predate an
+  // extension; read the licence's current dates again after that.
+  if (ko.isObservable(params.form?.loading)) {
+    const loadedSubscription = params.form.loading.subscribe((loading) => {
+      if (loading) return;
+      loadedSubscription.dispose();
+      this.getLatestTile();
+    });
+  }
   this.getLatestTile();
 }
 

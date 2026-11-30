@@ -52,7 +52,8 @@ function viewModel(params) {
    */
   this.form.saveMultiTiles = async () => {
     // A second save while new tiles are still in flight would create each of them twice.
-    if (this.form.saving()) return;
+    // Not saving(): an untouched step starts with it set, which would block moving on.
+    if (this.pendingTileSaves) return;
     this.form.complete(false);
     this.form.saving(true);
     this.previouslyPersistedComponentData = [];
@@ -74,11 +75,13 @@ function viewModel(params) {
     const unorderedSavedData = ko.observableArray();
 
     this.form.tiles().forEach((tile) => {
+      this.pendingTileSaves = (this.pendingTileSaves || 0) + 1;
       tile.save(
         () => {
-          /* onFail */
+          this.pendingTileSaves--;
         },
         (savedTileData) => {
+          this.pendingTileSaves--;
           unorderedSavedData.push(savedTileData);
         }
       );

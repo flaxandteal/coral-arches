@@ -4,20 +4,7 @@ from querysets_shim.adapter import admin
 from coral.utils.reference_values import reference_label
 import logging
 from django.contrib.auth.models import User
-
-
-def group_member_ids(group_ids):
-    """{group id: member resource ids}, read from the members node alone rather than whole resources."""
-    from querysets_shim.models import Group
-    from querysets_shim.values import EMPTY, values_by_resource, related_resource_ids
-
-    group_ids = [str(id) for id in group_ids]
-    groups = values_by_resource(Group, group_ids, ["members"])
-    return {
-        id: [member for tile in groups.get(id, EMPTY).all("members") for member in related_resource_ids(tile)]
-        for id in group_ids
-        if id in groups
-    }
+from coral.utils.group_members import group_member_ids
 
 
 class NotificationStrategy():

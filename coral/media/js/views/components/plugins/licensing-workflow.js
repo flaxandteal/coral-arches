@@ -133,11 +133,6 @@ export default ko.components.register('licensing-workflow', {
                         "maxDate":"today"
                       }
                     },
-                    "97f6c776-5d4a-11ee-9b75-0242ac130003": {
-                      "config":{
-                        "maxDate":"today"
-                      }
-                    },
                     "684110e4-48ce-11ee-8e4e-0242ac140007": {
                       "config":{
                         "maxDate":"today"
@@ -442,9 +437,15 @@ export default ko.components.register('licensing-workflow', {
                           "maxDate":"today"
                         }
                       },
+                      // Communication Date starts on today for every row.
                       "684110e4-48ce-11ee-8e4e-0242ac140007": {
                         "config":{
                           "maxDate":"today"
+                        },
+                        "node": {
+                          "config": {
+                            "defaultValue": "Date of Data Entry"
+                          }
                         }
                       },
                       "c6f09242-c4d2-11ee-b171-0242ac180006": {
@@ -915,6 +916,10 @@ export default ko.components.register('licensing-workflow', {
                     nodegroupid: '69b2738e-c4d2-11ee-b171-0242ac180006',
                     resourceid: "['init-step']['app-id'][0]['resourceid']['resourceInstanceId']",
                     nodeOptions: {
+                      // Extension Applied is the extension function's own flag: shown, but not set by hand.
+                      "1938e0ac-703d-11ef-b171-f246ab1c4029": {
+                        "disabled": true
+                      },
                       "2e7a876e-c4d4-11ee-b171-0242ac180006": {
                         "allowInstanceCreation": false
                       },

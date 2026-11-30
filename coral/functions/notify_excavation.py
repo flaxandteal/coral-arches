@@ -2,7 +2,8 @@ from arches.app.functions.base import BaseFunction
 from querysets_shim.adapter import admin
 from arches.app.models.models import EditLog 
 from django.db.models import F
-from coral.functions.notifications.notification_base_strategy import NotificationStrategy, group_member_ids
+from coral.functions.notifications.notification_base_strategy import NotificationStrategy
+from coral.utils.group_members import group_member_ids
 from coral.functions.notifications.notification_manager import NotificationManager
 
 # node groups
