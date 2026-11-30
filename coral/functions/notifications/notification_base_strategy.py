@@ -2,8 +2,23 @@ from arches.app.models import models
 from arches.app.models.resource import Resource
 from querysets_shim.adapter import admin
 from coral.utils.reference_values import reference_label
-from coral.utils.person_user import person_user
 import logging
+from django.contrib.auth.models import User
+
+
+def group_member_ids(group_ids):
+    """{group id: member resource ids}, read from the members node alone rather than whole resources."""
+    from querysets_shim.models import Group
+    from querysets_shim.values import EMPTY, values_by_resource, related_resource_ids
+
+    group_ids = [str(id) for id in group_ids]
+    groups = values_by_resource(Group, group_ids, ["members"])
+    return {
+        id: [member for tile in groups.get(id, EMPTY).all("members") for member in related_resource_ids(tile)]
+        for id in group_ids
+        if id in groups
+    }
+
 
 class NotificationStrategy():
     def __init__(self, tile, request, user, config):
@@ -64,28 +79,30 @@ class NotificationStrategy():
         return notification
     
     def notify_groups(self):
-        from querysets_shim.models import Group, Person
+        from querysets_shim.models import Person
+        from querysets_shim.values import values_by_resource
+
+        group_ids = [str(id) for id in self.config.get('groups_to_notify', None) or []]
         with admin():
-            group_list = self.config.get('groups_to_notify', None) or []
-            for group_id in group_list:
-                group = Group.find(group_id)
-                # A configured notify-group may not exist as a resource (e.g. a
-                # fresh/partial database or a group that was deleted). Skip it
-                # rather than letting the whole tile save fail with a 500.
-                if group is None or getattr(group, 'members', None) is None:
-                    logging.warning(f"Notify: group {group_id} not found or has no members; skipping")
-                    continue
-                person_list = [Person.find(member.id) for member in group.members if isinstance(member, Person)]
+            members = group_member_ids(group_ids)
+            member_ids = list(dict.fromkeys(id for ids in members.values() for id in ids))
+            accounts = values_by_resource(Person, member_ids, ["user_account"])
+        for group_id in group_ids:
+            # A configured group may not exist (a fresh database, or a deleted group); skip it
+            # rather than failing the whole tile save.
+            if not members.get(group_id):
+                logging.warning(f"Notify: group {group_id} not found or has no members; skipping")
 
-                for person in person_list:
-                    if self.user is None or person != self.user:
-                        self.notify_user(person)
-        
-    def notify_user(self, person):
-        user = person_user(person)
-        if user is None:
-            return
+        sender = str(self.user.id) if self.user else None
+        user_ids = {
+            accounts[id].get("user_account")
+            for id in member_ids
+            if id != sender and id in accounts and accounts[id].get("user_account")
+        }
+        for user in User.objects.filter(pk__in=user_ids):
+            self.notify_user(user)
 
+    def notify_user(self, user):
         if 'email' in self.notification.context:
             self.update_email_details(user)
         user_x_notification = models.UserXNotification(

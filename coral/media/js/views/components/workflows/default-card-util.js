@@ -51,6 +51,8 @@ function viewModel(params) {
    *     returns to that step
    */
   this.form.saveMultiTiles = async () => {
+    // A second save while new tiles are still in flight would create each of them twice.
+    if (this.form.saving()) return;
     this.form.complete(false);
     this.form.saving(true);
     this.previouslyPersistedComponentData = [];

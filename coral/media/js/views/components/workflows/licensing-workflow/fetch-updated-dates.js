@@ -62,11 +62,18 @@ CardComponentViewModel.apply(this, [params]);
     console.log(result)
   })
 
+  // The day before the same date six months on; where that date doesn't exist
+  // (31 Aug -> 31 Feb), the target month's last day.
   this.addSixMonths = (dateString) => {
+    if (!dateString) return null;
     const date = new Date(dateString);
+    if (isNaN(date)) return null;
 
+    const issueDay = date.getDate();
+    date.setDate(1);
     date.setMonth(date.getMonth() + 6);
-    date.setDate(date.getDate() - 1);
+    const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    date.setDate(issueDay > lastDay ? lastDay : issueDay - 1);
 
     const year = date.getFullYear();
     const month = (date.getMonth() + 1).toString().padStart(2, '0');

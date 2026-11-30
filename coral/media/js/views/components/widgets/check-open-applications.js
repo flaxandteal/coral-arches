@@ -252,8 +252,9 @@ const viewModel = function (params) {
           {
             op: 'and',
             '27740e7c-7118-11ef-af33-0242ac120006': { op: 'eq', val: '' },
+            // Reference search matches list item URIs; 'eq' wants full {uri} objects.
             'ff3de496-7117-11ef-83a1-0242ac120006': {
-              op: 'eq',
+              op: 'like_uri',
               val: '36218b55-7847-59eb-8033-5f2fa3d77da8'
             },
             'aec103a2-48cf-11ee-8e4e-0242ac140007': { op: '~', lang: 'en', val: '' },

@@ -43,6 +43,9 @@ function viewModel(params) {
     }
   };
 
+  // For text interpolated into the letter's HTML, which is rendered with html: bindings and saved.
+  self.htmlText = (textObject) => _.escape(self.getTextValue(textObject));
+
   self.getSavedValue = (key) => {
     return params.form.savedData()?.coverLetterData[key];
   };
@@ -184,17 +187,17 @@ function viewModel(params) {
       return textObject.replace(
         '[Date]',
         self.coverLetterData.dates[self.selectedAppDate()]() || '[Date]')
-      .replace('[recipient]', self.getTextValue(self.coverLetterData.recipientName()) || '[recipient]')
-      .replace('[site]', self.getTextValue(self.coverLetterData.siteName) || '[site]')
-      .replace('[site_address]', self.getTextValue(self.coverLetterData.addresses.site.fullAddress) || '')
-      .replace('[site_county]', self.getTextValue(self.coverLetterData.addresses.site.county) || '[site_county]')
-      .replace('[licence_no]', self.getTextValue(self.coverLetterData.licenceNumber) || '[licence_no]')
+      .replace('[recipient]', self.htmlText(self.coverLetterData.recipientName()) || '[recipient]')
+      .replace('[site]', self.htmlText(self.coverLetterData.siteName) || '[site]')
+      .replace('[site_address]', self.htmlText(self.coverLetterData.addresses.site.fullAddress) || '')
+      .replace('[site_county]', self.htmlText(self.coverLetterData.addresses.site.county) || '[site_county]')
+      .replace('[licence_no]', self.htmlText(self.coverLetterData.licenceNumber) || '[licence_no]')
       .replace('[send_date]',self.coverLetterData.dates.sendDate() || '[send_date]')
-      .replace('[cmref]',self.getTextValue(self.coverLetterData.cmReference())|| '[cmref]')
-      .replace('[decision_by]', self.getTextValue(self.coverLetterData.decisionBy) || '[decision_by]')
-      .replace('[Signature]', self.getTextValue(self.coverLetterData.decisionBy.name) || '[Signature]')
-      .replace('[senior_inspector]', self.getTextValue(self.coverLetterData.seniorInspectorName) ? 
-        "<span>pp</span><span>Senior Inspector: " +  self.getTextValue(self.coverLetterData.seniorInspectorName) + '</span></div>'
+      .replace('[cmref]',self.htmlText(self.coverLetterData.cmReference())|| '[cmref]')
+      .replace('[decision_by]', self.htmlText(self.coverLetterData.decisionBy) || '[decision_by]')
+      .replace('[Signature]', self.htmlText(self.coverLetterData.decisionBy.name) || '[Signature]')
+      .replace('[senior_inspector]', self.htmlText(self.coverLetterData.seniorInspectorName) ? 
+        "<span>pp</span><span>Senior Inspector: " +  self.htmlText(self.coverLetterData.seniorInspectorName) + '</span></div>'
         : "</span></div>")
       .replace('[to_address]', self.toAddress())
       .replace('[from_address]', self.fromAddressPreview())
@@ -213,7 +216,7 @@ function viewModel(params) {
     <div><span>Phone: 02890819414</span></div>
     <div><span>Email: ExcavationsandReports@communities-ni.gov.uk</span></div>
     <br />
-    <div><span>Our Ref: ${self.getTextValue(self.coverLetterData.cmReference) ? self.getTextValue(self.coverLetterData.cmReference) : '[cmref]'}</span></div>
+    <div><span>Our Ref: ${self.htmlText(self.coverLetterData.cmReference) || '[cmref]'}</span></div>
     <br />
     <div><span>Date: [send_date]</div></span>
     </div>`
@@ -224,7 +227,7 @@ function viewModel(params) {
   //   )}</span>`;
   // }
   self.getAddressValue = (value) => {
-    return self.getTextValue(
+    return self.htmlText(
       self.coverLetterData.addresses[self.coverLetterData.selectedAddress()][value]
     );
   };
@@ -236,7 +239,7 @@ function viewModel(params) {
             self.coverLetterData.dates.sendDate() || '[send_date]'
           ).replace(
             '[cmref]',
-            self.getTextValue(self.coverLetterData.cmReference())|| '[cmref]'
+            self.htmlText(self.coverLetterData.cmReference())|| '[cmref]'
           )
       }
     },
@@ -245,11 +248,11 @@ function viewModel(params) {
 
   self.toAddress = ko.computed(() => {
     let result = '<div style="width: 40%; height: fit-content; border: 1px solid;">';
-    if (self.getTextValue(self.coverLetterData.recipientName())){
-      result += `<div><span>${self.getTextValue(self.coverLetterData.recipientName())}</span></div>`
+    if (self.htmlText(self.coverLetterData.recipientName())){
+      result += `<div><span>${self.htmlText(self.coverLetterData.recipientName())}</span></div>`
     }
-    if (self.getTextValue(self.company())){
-      result += `<div><span>${self.getTextValue(self.company())}</span></div>`
+    if (self.htmlText(self.company())){
+      result += `<div><span>${self.htmlText(self.company())}</span></div>`
     }
     if (self.getAddressValue('buildingName')) {
       result += `<div><span>${self.getAddressValue('buildingName')}</span></div>`;
@@ -503,13 +506,14 @@ function viewModel(params) {
       }
 
 
+      // Applicant and Licensee
       const contacts = [
         self.getValueFromTiles(licenceTiles, '6d2924b6-5891-11ee-a624-0242ac120004'),
-        self.getValueFromTiles(licenceTiles, '6d292f88-5891-11ee-a624-0242ac120004')
+        self.getValueFromTiles(licenceTiles, '6d294784-5891-11ee-a624-0242ac120004')
       ];
       if (contacts?.length) {
         for (const contact of contacts) {
-          for (const resource of contact.value) {
+          for (const resource of contact?.value || []) {
             const contactTiles = await self.fetchTileData(resource.resourceId);
             if (self.hasNodeGroup(contactTiles, '4110f741-1a44-11e9-885e-000d3ab1e588')) {
               // Name nodegroup of person
@@ -559,25 +563,27 @@ function viewModel(params) {
         }
       }
 
+      // Issue Date on Record Decision
       const decisionByDate = self.getValueFromTiles(
         licenceTiles,
-        '4c58921e-48cc-11ee-9081-0242ac140007'
+        '1887faf6-c42d-11ee-bc4b-0242ac180006'
       );
       if (decisionByDate) {
         self.coverLetterData.decisionBy.date(decisionByDate.value);
       }
 
+      // Grade D "Made By" on Record Decision
       const decisionBy = self.getValueFromTiles(
         licenceTiles,
-        'f3dcbf02-48cb-11ee-9081-0242ac140007'
+        'c9f51490-c42d-11ee-94bf-0242ac180006'
       );
-      if (decisionBy?.value.length) {
+      if (decisionBy?.value?.length) {
         const decisionByTiles = await self.fetchTileData(decisionBy.value[0].resourceId);
         const decisionByName = self.getValueFromTiles(
           decisionByTiles,
           '5f8ded26-7ef9-11ea-8e29-f875a44e0e11'
         );
-        self.coverLetterData.decisionBy.name(decisionByName.value);
+        self.coverLetterData.decisionBy.name(decisionByName?.value);
       }
 
       const associatedActivitys = self.getValueFromTiles(

@@ -79,10 +79,10 @@ function viewModel(params) {
         'c2f40174-5dd5-11ee-ae2c-0242ac120008'
       ]
     },
-    externalRef: {
-      label: 'External Reference',
-      nodegroupId: '280b6cfc-4e4d-11ee-a340-0242ac140007',
-      renderNodeIds: [{ nodeId: '280b75bc-4e4d-11ee-a340-0242ac140007', label: 'Licence Number' }]
+    licenceNumber: {
+      label: 'Licence Number',
+      nodegroupId: '6de3741e-c502-11ee-86cf-0242ac180006',
+      renderNodeIds: [{ nodeId: '9a9e198c-c502-11ee-af34-0242ac180006', label: 'Licence Number' }]
     },
     excavationType: {
       label: 'Excavation Type',
@@ -158,7 +158,8 @@ function viewModel(params) {
         'a541b930-f121-11eb-a30c-a87eeabdefba',
         'a541b927-f121-11eb-8377-a87eeabdefba',
         'a541b925-f121-11eb-9264-a87eeabdefba',
-        'a541b922-f121-11eb-9fa2-a87eeabdefba'
+        'a541b922-f121-11eb-9fa2-a87eeabdefba',
+        '5928bafc-a522-5561-beae-82d12670fbfe'
       ]
     },
     associatedActivities: {

@@ -67,7 +67,8 @@ def get_latest_licence_number(licence_instance_id):
         .exclude(resourceinstance_id=licence_instance_id)
         .values_list(value, flat=True)
     )
-    indexes = [int(n[len(prefix):]) for n in numbers if n[len(prefix):].isdigit()]
+    suffixes = [n.removeprefix(prefix) for n in numbers]
+    indexes = [int(suffix) for suffix in suffixes if suffix.isdigit()]
     if not indexes:
         return
     return {"year": year, "index": max(indexes)}
@@ -110,22 +111,10 @@ def generate_licence_number(licence_instance_id, attempts=0):
         print(f"Failed getting the previously used licence number: {e}")
         return retry()
 
-    year = str(datetime.datetime.now().year)
-    if latest_licence_number:
-        if latest_licence_number["year"] != year:
-            # If we are on a new year then we reset back to 1
-            licence_number = licence_number_format(year, 1)
-        else:
-            # Otherwise we calculate the next number based on the latest. If we have
-            # went through an attempt already we will add one. Attempts starts at 0
-            # so the first run will attempt to create a number 1 increment higher, the 
-            # second attempt will be 2 increments higher.
-            next_number = latest_licence_number["index"] + (attempts + 1)
-            licence_number = licence_number_format(year, next_number)
-    else:
-        # If there is no latest licence to work from we know
-        # this is the first ever created
-        licence_number = licence_number_format(year, 1)
+    # get_latest_licence_number only sees this year's numbers, so a new year starts at 001.
+    # Each retry tries one number higher.
+    latest_index = latest_licence_number["index"] if latest_licence_number else 0
+    licence_number = licence_number_format(datetime.datetime.now().year, latest_index + attempts + 1)
 
     licence_number_tile = None
     try:
