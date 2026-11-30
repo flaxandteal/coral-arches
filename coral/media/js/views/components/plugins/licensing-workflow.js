@@ -394,6 +394,24 @@ export default ko.components.register('licensing-workflow', {
                     ],
                     resourceid: "['init-step']['app-id'][0]['resourceid']['resourceInstanceId']",
                     nodeOptions: {
+                      // Communication Type is hidden but required, so every row defaults to Email.
+                      "68411f12-48ce-11ee-8e4e-0242ac140007": {
+                        "node": {
+                          "config": {
+                            "defaultValue": [{
+                              "uri": "https://coral-her.flaxandteal.co.uk/084c4ed7-e6c5-4af4-be0f-7fe5d20375a0",
+                              "labels": [{
+                                "id": "a230268f-3cd0-4d5a-87e7-ddafb9b9f6c1",
+                                "valuetype_id": "prefLabel",
+                                "language_id": "en",
+                                "value": "Email",
+                                "list_item_id": "084c4ed7-e6c5-4af4-be0f-7fe5d20375a0"
+                              }],
+                              "list_id": "3a6e31d6-0de9-49be-ae0b-80a7bae14b0a"
+                            }]
+                          }
+                        }
+                      },
                       "ed16bb80-5d4a-11ee-9b75-0242ac130003": {
                         "config":{
                           "maxDate":"today"

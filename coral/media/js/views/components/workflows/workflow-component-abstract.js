@@ -495,6 +495,26 @@ function MultipleTileBasedComponent(title) {
 
     };
 
+    // reset() restores the snapshot taken before the widgets applied their defaults, so put them back.
+    this.resetEditorTile = function() {
+        var tile = self.tile();
+        tile.reset();
+        var snapshot = JSON.parse(tile._tileData());
+        var restored = false;
+        ko.unwrap(self.card().widgets).forEach(function(widget) {
+            var nodeId = widget.node_id();
+            var defaultValue = ko.unwrap(widget.node?.config?.defaultValue);
+            if (defaultValue && ko.isObservable(tile.data[nodeId]) && !ko.unwrap(tile.data[nodeId])) {
+                tile.data[nodeId](defaultValue);
+                snapshot[nodeId] = defaultValue;
+                restored = true;
+            }
+        });
+        if (restored) {
+            tile._tileData(JSON.stringify(snapshot));
+        }
+    };
+
     this.addOrUpdateTile = function() {
 
         if(this.disableAdd()) return
@@ -528,7 +548,7 @@ function MultipleTileBasedComponent(title) {
         }
 
         self.tiles(tiles);
-        self.tile().reset();
+        self.resetEditorTile();
     };
 
     this.loadTileIntoEditor = (data) => {
@@ -657,12 +677,12 @@ function MultipleTileBasedComponent(title) {
 
     this.clearEditor = function() {
         self.tileLoadedInEditor(null);
-        self.tile().reset();
+        self.resetEditorTile();
     };
 
     this.reset = function() {
         self.tileLoadedInEditor(null);
-        self.tile().reset();
+        self.resetEditorTile();
         self.initialize();
         self.loading(false);
     };

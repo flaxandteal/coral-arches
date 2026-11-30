@@ -96,11 +96,16 @@ describe('Going through the licensing Workflow', function () {
 
     // Communication Type is hidden but required, so the row only saves if its default applies.
     function fillCommunicationsTab() {
-        cy.typeInCard('subject', 'Test subject');
-        cy.pickCardOption('attendees');
-        cy.wait(2000);
         cy.intercept('POST', '/tile').as('communicationSave');
-        cy.get('.btn-workflow-tile.btn-success:visible').contains('Add').click();
+        // Two rows: the second checks the default survives the form reset after the first Add.
+        ['Test subject', 'Second subject'].forEach((subject) => {
+            cy.scrollToWidget('subject');
+            cy.typeInCard('subject', subject);
+            cy.pickCardOption('attendees');
+            cy.wait(2000);
+            cy.get('.btn-workflow-tile.btn-success:visible').contains('Add').click();
+            cy.wait(1000);
+        });
     }
 
     // Both Made By pickers carry the same label, so each is picked by its widget alias.
@@ -226,7 +231,9 @@ describe('Going through the licensing Workflow', function () {
 
         fillCommunicationsTab();
         cy.workflowNext();          // Communications     -> Record Decision
-        cy.wait('@communicationSave').its('response.statusCode').should('eq', 200);
+        cy.wait(['@communicationSave', '@communicationSave']).each((save) => {
+            expect(save.response.statusCode).to.eq(200);
+        });
         cy.wait(4000);
 
         fillRecordDecisionTab();
