@@ -1,18 +1,22 @@
 from django.core.paginator import Paginator
 
-def get_paginator(task_resources, page, items_per_page):
-    paginator = Paginator(range(task_resources), items_per_page)
-    pages = [page]
-    if paginator.num_pages > 1:
-        before = list(range(1, page))
-        after = list(range(page + 1, paginator.num_pages + 1))
-        default_ct = 2
-        ct_before = default_ct if len(after) > default_ct else default_ct * 2 - len(after)
-        ct_after = default_ct if len(before) > default_ct else default_ct * 2 - len(before)
-        if len(before) > ct_before:
-            before = [1, None] + before[-1 * (ct_before - 1) :]
-        if len(after) > ct_after:
-            after = after[0 : ct_after - 1] + [None, paginator.num_pages]
-        pages = before + pages + after
-    
+
+def get_paginator(total, page, items_per_page):
+    """The paginator and its page links, with None where pages are elided (the template shows "...")."""
+    paginator = Paginator(range(total), items_per_page)
+    pages = [
+        number if isinstance(number, int) else None
+        for number in paginator.get_elided_page_range(paginator.get_page(page).number, on_each_side=2, on_ends=1)
+    ]
     return paginator, pages
+
+
+if __name__ == '__main__':
+    from django.conf import settings
+    settings.configure(USE_I18N=False)
+    assert get_paginator(0, 1, 10)[1] == [1]
+    assert get_paginator(30, 2, 10)[1] == [1, 2, 3]
+    assert get_paginator(200, 1, 10)[1] == [1, 2, 3, None, 20]
+    assert get_paginator(200, 10, 10)[1] == [1, None, 8, 9, 10, 11, 12, None, 20]
+    assert get_paginator(30, 9, 10)[1] == [1, 2, 3]
+    print('ok')

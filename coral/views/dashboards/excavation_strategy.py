@@ -1,5 +1,5 @@
 from dateutil import parser
-from django.db.models import Exists, OuterRef, Subquery, TextField, Value
+from django.db.models import Count, Exists, OuterRef, Q, Subquery, TextField, Value
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Coalesce
 from arches.app.models.models import ResourceInstance, TileModel
@@ -45,16 +45,26 @@ class ExcavationTaskStrategy(TaskStrategy):
             licences = ResourceInstance.objects.filter(
                 graph_id=License._graphid, pk__in=Subquery(applications.values('resourceinstance_id')))
 
+            report = nodes['report_classification_type']
+
+            def has_status(status):
+                return Exists(tiles_of('report_classification_type').filter(
+                    **{f'data__{report.nodeid}__contains': [{'labels': [{'value': status}]}]}))
+
+            # One pass gives every counter and, through them, the page total.
+            statuses = [option['id'] for option in self.get_filter_options() if option['id'] != 'all']
+            tallies = licences.aggregate(
+                all=Count('pk'), **{f's{i}': Count('pk', filter=Q(has_status(status))) for i, status in enumerate(statuses)})
+            counts = {status: tallies[f's{i}'] for i, status in enumerate(statuses)}
+
             if filter != 'all':
-                report = nodes['report_classification_type']
-                licences = licences.filter(Exists(tiles_of('report_classification_type').filter(
-                    **{f'data__{report.nodeid}__contains': [{'labels': [{'value': filter}]}]})))
+                licences = licences.filter(has_status(filter))
 
             valid_until = tiles_of('valid_until_date').annotate(
                 v=KeyTextTransform(str(nodes['valid_until_date'].nodeid), 'data'))
             licences = licences.annotate(sort_valid_until=Coalesce(Subquery(valid_until.values('v')[:1]), BLANK))
 
-            total_resources = licences.count()
+            total_resources = counts.get(filter, tallies['all'])
 
             column = SORT_COLUMNS.get(sort_by, 'createdtime')
             order = [f'-{column}' if sort_order == 'desc' else column, 'resourceinstanceid']
@@ -80,7 +90,7 @@ class ExcavationTaskStrategy(TaskStrategy):
 
             tasks = [self.build_data(id, groupId, prefetched) for id in ids]
 
-            return tasks, total_resources, []
+            return tasks, total_resources, {'Report Status': counts}
 
     def get_sort_options(self):
         return [
