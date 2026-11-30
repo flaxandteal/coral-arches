@@ -81,10 +81,10 @@ class StateCareTaskStrategy(TaskStrategy):
                 signed_off = tiles_of(source['signed_off']).filter(
                     **{f'data__{nodes[source["signed_off"]].nodeid}__0__resourceId__isnull': False})
                 date_tiles = tiles_of(source['sort_date']).annotate(
-                    v=KeyTextTransform(str(nodes[source['sort_date']].nodeid), 'data'))
-                by_tiles = tiles_of(source['sort_by']).annotate(v=first_resource_id(nodes[source['sort_by']].nodeid))
+                    date=KeyTextTransform(str(nodes[source['sort_date']].nodeid), 'data'))
+                by_tiles = tiles_of(source['sort_by']).annotate(person_id=first_resource_id(nodes[source['sort_by']].nodeid))
                 by_names = ResourceInstance.objects.filter(pk=Cast(OuterRef('by_id'), UUIDField())).annotate(
-                    v=KeyTextTransform('name', KeyTransform(language, 'descriptors')))
+                    display_name=KeyTextTransform('name', KeyTransform(language, 'descriptors')))
 
                 items = ResourceInstance.objects.filter(graph_id=cls._graphid).exclude(Exists(signed_off))
                 if source['model_class'] == 'Consultation':
@@ -96,16 +96,16 @@ class StateCareTaskStrategy(TaskStrategy):
 
                 return items.annotate(
                     kind=Value(source['filter'], output_field=CharField()),
-                    by_id=Subquery(by_tiles.values('v')[:1]),
+                    by_id=Subquery(by_tiles.values('person_id')[:1]),
                 ).annotate(
                     sort_name=Coalesce(KeyTextTransform('name', KeyTransform(language, 'descriptors')), BLANK),
-                    sort_date=Coalesce(Subquery(date_tiles.values('v')[:1]), BLANK),
-                    sort_by=Coalesce(Subquery(by_names.values('v')[:1]), BLANK),
+                    sort_date=Coalesce(Subquery(date_tiles.values('date')[:1]), BLANK),
+                    sort_by=Coalesce(Subquery(by_names.values('display_name')[:1]), BLANK),
                 ).values('resourceinstanceid', 'kind', 'sort_name', 'sort_date', 'sort_by')
 
-            wanted = [s for s in SOURCES if s['filter'] == filter] or SOURCES
-            querysets = [open_items(s) for s in wanted]
-            counts = {s['filter']: qs.count() for s, qs in zip(wanted, querysets)}
+            wanted = [source for source in SOURCES if source['filter'] == filter] or SOURCES
+            querysets = [open_items(source) for source in wanted]
+            counts = {source['filter']: queryset.count() for source, queryset in zip(wanted, querysets)}
             total_resources = sum(counts.values())
 
             column = SORT_COLUMNS.get(sort_by, 'sort_name')
@@ -144,7 +144,7 @@ class StateCareTaskStrategy(TaskStrategy):
             return tasks, total_resources, self.get_counters(counts)
 
     def source_for(self, kind):
-        return next(s for s in SOURCES if s['filter'] == kind)
+        return next(source for source in SOURCES if source['filter'] == kind)
 
     def get_filter_options(self, groupId=None):
         """Return the available filter options for the state care tasks."""
@@ -157,7 +157,7 @@ class StateCareTaskStrategy(TaskStrategy):
         ]
 
     def get_counters(self, counts):
-        return {'Resource Types': {s['counter']: counts.get(s['filter'], 0) for s in SOURCES}}
+        return {'Resource Types': {source['counter']: counts.get(source['filter'], 0) for source in SOURCES}}
 
     def build_data(self, resource_id, groupId, prefetched):
         source = self.source_for(prefetched['kinds'][resource_id])

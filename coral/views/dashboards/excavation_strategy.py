@@ -1,7 +1,6 @@
 from dateutil import parser
-from django.db.models import Count, Exists, OuterRef, Q, Subquery, TextField, Value
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Coalesce
 from arches.app.models.models import ResourceInstance, TileModel
 from coral.views.dashboards.base_strategy import TaskStrategy
 from coral.views.dashboards.dashboard_utils import Utilities
@@ -13,7 +12,6 @@ LICENCE_ALIASES = [
     'name', 'licence_number_value', 'cm_reference_number', 'valid_until_date',
     'report_classification_type', 'licensee', 'employing_body', 'associated_activities',
 ]
-BLANK = Value('', output_field=TextField())
 SORT_COLUMNS = {'resourceinstance__createdtime': 'createdtime', 'valid_until_date': 'sort_valid_until'}
 
 
@@ -51,23 +49,29 @@ class ExcavationTaskStrategy(TaskStrategy):
                 return Exists(tiles_of('report_classification_type').filter(
                     **{f'data__{report.nodeid}__contains': [{'labels': [{'value': status}]}]}))
 
-            # One pass gives every counter and, through them, the page total.
+            # One query counts every status and the total; aggregate names must be plain
+            # identifiers, so each status gets a slot name.
             statuses = [option['id'] for option in self.get_filter_options() if option['id'] != 'all']
+            slots = {f'status_{index}': status for index, status in enumerate(statuses)}
             tallies = licences.aggregate(
-                all=Count('pk'), **{f's{i}': Count('pk', filter=Q(has_status(status))) for i, status in enumerate(statuses)})
-            counts = {status: tallies[f's{i}'] for i, status in enumerate(statuses)}
+                total=Count('pk'),
+                **{slot: Count('pk', filter=Q(has_status(status))) for slot, status in slots.items()},
+            )
+            counts = {status: tallies[slot] for slot, status in slots.items()}
 
             if filter != 'all':
                 licences = licences.filter(has_status(filter))
 
             valid_until = tiles_of('valid_until_date').annotate(
-                v=KeyTextTransform(str(nodes['valid_until_date'].nodeid), 'data'))
-            licences = licences.annotate(sort_valid_until=Coalesce(Subquery(valid_until.values('v')[:1]), BLANK))
+                valid_until_date=KeyTextTransform(str(nodes['valid_until_date'].nodeid), 'data'))
+            licences = licences.annotate(sort_valid_until=Subquery(valid_until.values('valid_until_date')[:1]))
 
-            total_resources = counts.get(filter, tallies['all'])
+            total_resources = counts.get(filter, tallies['total'])
 
             column = SORT_COLUMNS.get(sort_by, 'createdtime')
-            order = [f'-{column}' if sort_order == 'desc' else column, 'resourceinstanceid']
+            # Licences without a date go last whichever way the list is sorted.
+            sort_column = F(column).desc(nulls_last=True) if sort_order == 'desc' else F(column).asc(nulls_last=True)
+            order = [sort_column, 'resourceinstanceid']
             start_index = (page - 1) * page_size
             rows = list(licences.order_by(*order).values('resourceinstanceid', 'createdtime')[start_index:start_index + page_size])
             ids = [str(row['resourceinstanceid']) for row in rows]
