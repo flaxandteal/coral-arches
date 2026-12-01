@@ -31,6 +31,7 @@ everything under it into `changelogs/vX.Y.Z.md` and leaves the headings empty ag
 - test(cypress): the licensing spec follows its UAT checklist, with seeded directors for the open-application counts
 - fix(workflows): an approved licence extension updates Valid Until, a declined transfer of licence no longer moves the licence, and saving a licence report no longer takes ~8s
 - fix(workflows): the licence cover letter loads in full, shows who decided it, and escapes names and addresses; the open-applications check no longer errors
+- fix(security): the ORM endpoint no longer echoes an unknown model name back as HTML
 - fix(workflows): State Care Initial Step shows the asset's SMR number locked, and Open Selected lists every survey for the chosen asset
 - test(cypress): archive cataloguing spec follows its UAT checklist
 - fix(workflows): Excavation Site Visit shows the licence details, and its launcher lists every site visit by its ESV reference
