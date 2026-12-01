@@ -111,14 +111,12 @@ class LicenceExtensionFunction(BaseFunction):
 
         # Mark the transfer as applied and save if both staff approve
         tile.data[self.config["extension_applied_node"]] = True
-        # One v7 option id served all three Grade E Decision nodes under three labels;
-        # v8 collapses them onto one list, so the affirmative is "Approve transfer of licence"
-        # even in the extension context.
+        # "Approve extension" and "Approved" from the Extension of Licence Grade E / Grade D lists.
         grade_e_approved = has_list_item(
-            tile.data.get(self.config["cur_e_decision_node"]), "2aef13e3-9259-58a6-b5be-5e7cbc0d3abe"
+            tile.data.get(self.config["cur_e_decision_node"]), "69a0bbcf-5d2c-5596-8980-60daf5680147"
         )
         grade_d_approved = has_list_item(
-            tile.data.get(self.config["cur_d_decision_node"]), "696f00b1-e806-59f0-916d-dc8a39c2ed6c"
+            tile.data.get(self.config["cur_d_decision_node"]), "251fa83d-e6dd-5833-a4fe-7d315bbaecea"
         )
         if grade_e_approved and grade_d_approved:
             decision_tile.data[self.config["decision_valid_until_node"]] = extension_tile_data[self.config["valid_until_node"]]

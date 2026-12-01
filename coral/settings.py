@@ -630,10 +630,6 @@ CACHES = {
         'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
         'LOCATION': 'user_permission_cache',
     },
-    'dashboard_versioning': {
-        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
-        'LOCATION': 'dashboard_version_cache',
-    }
 }
 
 # -- arches_search patches ----------------------------

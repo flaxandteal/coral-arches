@@ -8,20 +8,21 @@ import componentTemplate from 'templates/views/components/cards/default.htm';
 
 function viewModel(params) {
 
-LICENCE_TIMESPAN_NODEGROUP_ID = "1887f678-c42d-11ee-bc4b-0242ac180006"
-ISSUE_DATE_NODE = "1887faf6-c42d-11ee-bc4b-0242ac180006"
-VALID_UNTIL_NODE = "1887fc86-c42d-11ee-bc4b-0242ac180006"
+const LICENCE_TIMESPAN_NODEGROUP_ID = "1887f678-c42d-11ee-bc4b-0242ac180006"
+const ISSUE_DATE_NODE = "1887faf6-c42d-11ee-bc4b-0242ac180006"
+const VALID_UNTIL_NODE = "1887fc86-c42d-11ee-bc4b-0242ac180006"
 
-LICENCE_NUMBER_NODEGROUP = "6de3741e-c502-11ee-86cf-0242ac180006"
-LICENCE_NUMBER_VALUE_NODE = "9a9e198c-c502-11ee-af34-0242ac180006"
+const LICENCE_NUMBER_NODEGROUP = "6de3741e-c502-11ee-86cf-0242ac180006"
+const LICENCE_NUMBER_VALUE_NODE = "9a9e198c-c502-11ee-af34-0242ac180006"
 
 CardComponentViewModel.apply(this, [params]);
 
-  this.hasLicenceNumber = ko.observable(false)
+  // null until the lookup returns: loading the saved Issue Date must not recalculate a granted licence's Valid Until.
+  this.hasLicenceNumber = ko.observable(null)
 
   if (this.tile.data[ISSUE_DATE_NODE] && ko.isObservable(this.tile.data[ISSUE_DATE_NODE])) {
     this.tile.data[ISSUE_DATE_NODE].subscribe(issueDate => {
-      if (this.hasLicenceNumber()) return
+      if (this.hasLicenceNumber() !== false) return
       const validUntilDate = this.addSixMonths(issueDate)
       this.tile.data[VALID_UNTIL_NODE](validUntilDate)
     })
@@ -62,11 +63,18 @@ CardComponentViewModel.apply(this, [params]);
     console.log(result)
   })
 
+  // The day before the same date six months on; where that date doesn't exist
+  // (31 Aug -> 31 Feb), the target month's last day.
   this.addSixMonths = (dateString) => {
+    if (!dateString) return null;
     const date = new Date(dateString);
+    if (isNaN(date)) return null;
 
+    const issueDay = date.getDate();
+    date.setDate(1);
     date.setMonth(date.getMonth() + 6);
-    date.setDate(date.getDate() - 1);
+    const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    date.setDate(issueDay > lastDay ? lastDay : issueDay - 1);
 
     const year = date.getFullYear();
     const month = (date.getMonth() + 1).toString().padStart(2, '0');
@@ -106,6 +114,15 @@ CardComponentViewModel.apply(this, [params]);
     }
   };
 
+  // The step restores the values saved with it once it has loaded, which can predate an
+  // extension; read the licence's current dates again after that.
+  if (ko.isObservable(params.form?.loading)) {
+    const loadedSubscription = params.form.loading.subscribe((loading) => {
+      if (loading) return;
+      loadedSubscription.dispose();
+      this.getLatestTile();
+    });
+  }
   this.getLatestTile();
 }
 

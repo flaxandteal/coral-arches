@@ -65,13 +65,12 @@ const pageViewModel = function (params) {
       }));
     }
 
-    const getTasks = async (update='true') => {
+    const getTasks = async () => {
       try {
         const baseUrl = `${arches.urls.root}dashboard/resources`;
         const url_params = {
           page: this.currentPage(),
-          itemsPerPage: this.itemsPerPage(),
-          update: update
+          itemsPerPage: this.itemsPerPage()
         }
         if(this.sortBy()){
           url_params.sortBy = this.sortBy()
@@ -166,7 +165,7 @@ const pageViewModel = function (params) {
     this.newPage = async (pageNumber) => {
         this.loadingCards(true);
         this.currentPage(pageNumber);
-        await getTasks('false');
+        await getTasks();
     };
 
     this.init = async () => {

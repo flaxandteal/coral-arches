@@ -133,11 +133,6 @@ export default ko.components.register('licensing-workflow', {
                         "maxDate":"today"
                       }
                     },
-                    "97f6c776-5d4a-11ee-9b75-0242ac130003": {
-                      "config":{
-                        "maxDate":"today"
-                      }
-                    },
                     "684110e4-48ce-11ee-8e4e-0242ac140007": {
                       "config":{
                         "maxDate":"today"
@@ -394,6 +389,24 @@ export default ko.components.register('licensing-workflow', {
                     ],
                     resourceid: "['init-step']['app-id'][0]['resourceid']['resourceInstanceId']",
                     nodeOptions: {
+                      // Communication Type is hidden but required, so every row defaults to Email.
+                      "68411f12-48ce-11ee-8e4e-0242ac140007": {
+                        "node": {
+                          "config": {
+                            "defaultValue": [{
+                              "uri": "https://coral-her.flaxandteal.co.uk/084c4ed7-e6c5-4af4-be0f-7fe5d20375a0",
+                              "labels": [{
+                                "id": "a230268f-3cd0-4d5a-87e7-ddafb9b9f6c1",
+                                "valuetype_id": "prefLabel",
+                                "language_id": "en",
+                                "value": "Email",
+                                "list_item_id": "084c4ed7-e6c5-4af4-be0f-7fe5d20375a0"
+                              }],
+                              "list_id": "3a6e31d6-0de9-49be-ae0b-80a7bae14b0a"
+                            }]
+                          }
+                        }
+                      },
                       "ed16bb80-5d4a-11ee-9b75-0242ac130003": {
                         "config":{
                           "maxDate":"today"
@@ -424,9 +437,15 @@ export default ko.components.register('licensing-workflow', {
                           "maxDate":"today"
                         }
                       },
+                      // Communication Date starts on today for every row.
                       "684110e4-48ce-11ee-8e4e-0242ac140007": {
                         "config":{
                           "maxDate":"today"
+                        },
+                        "node": {
+                          "config": {
+                            "defaultValue": "Date of Data Entry"
+                          }
                         }
                       },
                       "c6f09242-c4d2-11ee-b171-0242ac180006": {
@@ -897,6 +916,10 @@ export default ko.components.register('licensing-workflow', {
                     nodegroupid: '69b2738e-c4d2-11ee-b171-0242ac180006',
                     resourceid: "['init-step']['app-id'][0]['resourceid']['resourceInstanceId']",
                     nodeOptions: {
+                      // Extension Applied is the extension function's own flag: shown, but not set by hand.
+                      "1938e0ac-703d-11ef-b171-f246ab1c4029": {
+                        "disabled": true
+                      },
                       "2e7a876e-c4d4-11ee-b171-0242ac180006": {
                         "allowInstanceCreation": false
                       },

@@ -1,9 +1,9 @@
-from dateutil import parser
 from django.db.models import CharField, Exists, OuterRef, Subquery, TextField, UUIDField, Value
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Cast, Coalesce
 from arches.app.models.models import ResourceInstance, TileModel
 from coral.views.dashboards.base_strategy import TaskStrategy
+from coral.views.dashboards.dashboard_utils import format_date
 from coral.utils.reference_values import reference_label
 from querysets_shim.adapter import admin
 from querysets_shim.values import EMPTY, active_language, descriptor_names, values_by_resource, related_resource_ids
@@ -48,15 +48,6 @@ BLANK = Value('', output_field=TextField())
 SORT_COLUMNS = {'displayname': 'sort_name', 'completed_on_date': 'sort_date', 'completed_by': 'sort_by'}
 
 
-def format_date(value):
-    if not value:
-        return None
-    try:
-        return parser.parse(str(value)).strftime("%d-%m-%Y")
-    except (ValueError, OverflowError):
-        return None
-
-
 def first_resource_id(node_id):
     """SQL expression for the first related resource id held in a resource-instance node."""
     return KeyTextTransform('resourceId', KeyTransform('0', KeyTransform(str(node_id), 'data')))
@@ -81,10 +72,10 @@ class StateCareTaskStrategy(TaskStrategy):
                 signed_off = tiles_of(source['signed_off']).filter(
                     **{f'data__{nodes[source["signed_off"]].nodeid}__0__resourceId__isnull': False})
                 date_tiles = tiles_of(source['sort_date']).annotate(
-                    v=KeyTextTransform(str(nodes[source['sort_date']].nodeid), 'data'))
-                by_tiles = tiles_of(source['sort_by']).annotate(v=first_resource_id(nodes[source['sort_by']].nodeid))
+                    date=KeyTextTransform(str(nodes[source['sort_date']].nodeid), 'data'))
+                by_tiles = tiles_of(source['sort_by']).annotate(person_id=first_resource_id(nodes[source['sort_by']].nodeid))
                 by_names = ResourceInstance.objects.filter(pk=Cast(OuterRef('by_id'), UUIDField())).annotate(
-                    v=KeyTextTransform('name', KeyTransform(language, 'descriptors')))
+                    display_name=KeyTextTransform('name', KeyTransform(language, 'descriptors')))
 
                 items = ResourceInstance.objects.filter(graph_id=cls._graphid).exclude(Exists(signed_off))
                 if source['model_class'] == 'Consultation':
@@ -96,16 +87,16 @@ class StateCareTaskStrategy(TaskStrategy):
 
                 return items.annotate(
                     kind=Value(source['filter'], output_field=CharField()),
-                    by_id=Subquery(by_tiles.values('v')[:1]),
+                    by_id=Subquery(by_tiles.values('person_id')[:1]),
                 ).annotate(
                     sort_name=Coalesce(KeyTextTransform('name', KeyTransform(language, 'descriptors')), BLANK),
-                    sort_date=Coalesce(Subquery(date_tiles.values('v')[:1]), BLANK),
-                    sort_by=Coalesce(Subquery(by_names.values('v')[:1]), BLANK),
+                    sort_date=Coalesce(Subquery(date_tiles.values('date')[:1]), BLANK),
+                    sort_by=Coalesce(Subquery(by_names.values('display_name')[:1]), BLANK),
                 ).values('resourceinstanceid', 'kind', 'sort_name', 'sort_date', 'sort_by')
 
-            wanted = [s for s in SOURCES if s['filter'] == filter] or SOURCES
-            querysets = [open_items(s) for s in wanted]
-            counts = {s['filter']: qs.count() for s, qs in zip(wanted, querysets)}
+            wanted = [source for source in SOURCES if source['filter'] == filter] or SOURCES
+            querysets = [open_items(source) for source in wanted]
+            counts = {source['filter']: queryset.count() for source, queryset in zip(wanted, querysets)}
             total_resources = sum(counts.values())
 
             column = SORT_COLUMNS.get(sort_by, 'sort_name')
@@ -144,7 +135,7 @@ class StateCareTaskStrategy(TaskStrategy):
             return tasks, total_resources, self.get_counters(counts)
 
     def source_for(self, kind):
-        return next(s for s in SOURCES if s['filter'] == kind)
+        return next(source for source in SOURCES if source['filter'] == kind)
 
     def get_filter_options(self, groupId=None):
         """Return the available filter options for the state care tasks."""
@@ -157,7 +148,7 @@ class StateCareTaskStrategy(TaskStrategy):
         ]
 
     def get_counters(self, counts):
-        return {'Resource Types': {s['counter']: counts.get(s['filter'], 0) for s in SOURCES}}
+        return {'Resource Types': {source['counter']: counts.get(source['filter'], 0) for source in SOURCES}}
 
     def build_data(self, resource_id, groupId, prefetched):
         source = self.source_for(prefetched['kinds'][resource_id])

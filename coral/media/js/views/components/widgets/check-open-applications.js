@@ -6,6 +6,7 @@ import _ from 'underscore';
 import AlertViewModel from 'viewmodels/alert';
 import checkOpenApplicationsTemplate from 'templates/views/components/widgets/check-open-applications.htm';
 import ResourceInstanceSelectViewModel from 'viewmodels/resource-instance-select';
+import { hasListItem } from 'utils/reference-values';
 
 const viewModel = function (params) {
   // ResourceInstanceSelectViewModel imported at top of file
@@ -210,9 +211,10 @@ const viewModel = function (params) {
 
     let hasNotReceived = false;
     if (reportClassificationTiles?.length) {
-      hasNotReceived =
-        reportClassificationTiles[0].data[this.REPORT_CLASSIFICATION_TYPE_NODE_ID] ===
-        this.REPORT_CLASSIFICATION_NOT_RECEIVED_ID;
+      hasNotReceived = hasListItem(
+        reportClassificationTiles[0].data[this.REPORT_CLASSIFICATION_TYPE_NODE_ID],
+        this.REPORT_CLASSIFICATION_NOT_RECEIVED_ID
+      );
     }
 
     return [existsInContacts, hasNotReceived];
@@ -250,8 +252,9 @@ const viewModel = function (params) {
           {
             op: 'and',
             '27740e7c-7118-11ef-af33-0242ac120006': { op: 'eq', val: '' },
+            // Reference search matches list item URIs; 'eq' wants full {uri} objects.
             'ff3de496-7117-11ef-83a1-0242ac120006': {
-              op: 'eq',
+              op: 'like_uri',
               val: '36218b55-7847-59eb-8033-5f2fa3d77da8'
             },
             'aec103a2-48cf-11ee-8e4e-0242ac140007': { op: '~', lang: 'en', val: '' },

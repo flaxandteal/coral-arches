@@ -255,12 +255,12 @@ jobs:
           $COMPOSE exec -T arches bash -lc \
             '. /web_root/ENV/bin/activate && cd /web_root/${ARCHES_PROJECT} && python manage.py packages -o import_business_data -s /tmp/seeded_person.json -ow overwrite'
 
-      - name: Seed an Organization (Test Organisation) resource
+      - name: Seed the Organizations (Test Organisation, Another Organisation)
         run: |
           "${RUNNER_TEMP}/seedenv/bin/python" \
             ${{ env.ARCHES_PROJECT }}/cypress/seed/seed.py \
             --pkg-dir ${{ env.ARCHES_PROJECT }}/coral/pkg \
-            --graphs "Organization" -n 1 \
+            --graphs "Organization" -n 2 \
             --only-aliases organization_name \
             --overrides ${{ env.ARCHES_PROJECT }}/cypress/seed/coral_e2e_organisation_overrides.json \
             -o "${RUNNER_TEMP}/seeded_org.json"
@@ -273,7 +273,7 @@ jobs:
       - name: Verify the seeded resources are searchable
         run: |
           missing=0
-          for name in "HA/02 Testing" "SMR-TEST-004 Testing" "SMR-TEST-005 Testing" "SMR-TEST-006 Testing" "HA/07 Garden Test" "Test Bibliographic Source" "Test Person" "Another Person" "Test Organisation"; do
+          for name in "HA/02 Testing" "SMR-TEST-004 Testing" "SMR-TEST-005 Testing" "SMR-TEST-006 Testing" "HA/07 Garden Test" "Test Bibliographic Source" "Test Person" "Another Person" "Test Organisation" "Another Organisation"; do
             hits=0
             # A Heritage Asset with a reference number (SMR/IHR/HB/HPG) gets its
             # display name from a second, function-triggered tile save
@@ -310,6 +310,10 @@ jobs:
         run: |
           $COMPOSE exec -T arches bash -lc \
             '. /web_root/ENV/bin/activate && python /web_root/${ARCHES_PROJECT}/manage.py seed_test_licence'
+      - name: Seed people with set numbers of open and closed licences for the Licensing spec
+        run: |
+          $COMPOSE exec -T arches bash -lc \
+            '. /web_root/ENV/bin/activate && python /web_root/${ARCHES_PROJECT}/manage.py seed_test_open_applications'
       - name: Seed two throwaway Heritage Assets for the Merge workflow spec
         run: |
           $COMPOSE exec -T arches bash -lc \
