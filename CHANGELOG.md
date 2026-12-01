@@ -22,5 +22,6 @@ everything under it into `changelogs/vX.Y.Z.md` and leaves the headings empty ag
 ## Unreleased
 
 ### Changes
+- ci: the static and final images build only on dev, main and the prod branch, and still build there when the ZAP scan is skipped
 
 ### Notes
