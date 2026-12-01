@@ -1,10 +1,13 @@
 {
   "__comment__": [
-    "Seeds the Organization that the Flag for Enforcement spec picks as the flagging actor."
+    "Seeds the Organizations the workflow specs pick: Test Organisation (Flag for Enforcement, licensing) and Another Organisation (licensing, as the second Employing Body)."
   ],
   "Organization": [
     {
       "organization_name": "Test Organisation"
+    },
+    {
+      "organization_name": "Another Organisation"
     }
   ]
 }

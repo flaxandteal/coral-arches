@@ -116,7 +116,10 @@ var DatePickerWidget = function (params) {
       const tileData = JSON.parse(self.tile._tileData());
       tileData[this.node.id] = today.toLocaleDateString('en-CA');
       self.tile._tileData(koMapping.toJSON(tileData));
-      this.form.dirty(true);
+      // In a multi-row step the editor's default isn't a change until the row is added.
+      if (this.form.componentData?.tilesManaged !== 'many') {
+        this.form.dirty(true);
+      }
     }
   }
 
@@ -145,7 +148,11 @@ var DatePickerWidget = function (params) {
   }, this);
 
   this.value?.subscribe((value) => {
-    if (!value) return;
+    // A reset tile (after a multi-row Add) clears the value; the shown date has to go with it.
+    if (!value) {
+      this.dateValue(null);
+      return;
+    }
     const parsedDate = moment(value, 'YYYY-MM-DD');
     const formattedDate = parsedDate.format('DD-MM-YYYY');
     this.dateValue(formattedDate);

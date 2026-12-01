@@ -3,6 +3,7 @@ from querysets_shim.adapter import admin
 from arches.app.models.models import EditLog 
 from django.db.models import F
 from coral.functions.notifications.notification_base_strategy import NotificationStrategy
+from coral.utils.group_members import group_member_ids
 from coral.functions.notifications.notification_manager import NotificationManager
 
 # node groups
@@ -157,20 +158,16 @@ class CurDDecisionStrategy(NotificationStrategy):
 
 class ReportStrategy(NotificationStrategy):
     def send_notification(self):
-        from querysets_shim.models import Group
         with admin():
             is_admin = False
             is_cur_d = False
             is_cur_e = False
             if self.user:
-                admin_group = Group.find(ADMIN_GROUP)
-                is_admin = any(member.id == self.user.id for member in admin_group.members)
-
-                cur_e_group = Group.find(CUR_E_GROUP)
-                is_cur_e = any(member.id == self.user.id for member in cur_e_group.members)
-
-                cur_d_group = Group.find(CUR_D_GROUP)
-                is_cur_d = any(member.id == self.user.id for member in cur_d_group.members)
+                members = group_member_ids([ADMIN_GROUP, CUR_E_GROUP, CUR_D_GROUP])
+                user_id = str(self.user.id)
+                is_admin = user_id in members.get(str(ADMIN_GROUP), [])
+                is_cur_e = user_id in members.get(str(CUR_E_GROUP), [])
+                is_cur_d = user_id in members.get(str(CUR_D_GROUP), [])
 
             classification_type = self.tile.data[CLASSIFICATION_TYPE]
             classification_string = self.get_reference_label(classification_type)

@@ -1,5 +1,6 @@
 from arches.app.functions.base import BaseFunction
 from arches.app.models.tile import Tile
+from coral.utils.reference_values import has_list_item
 import uuid
 
 TRANSFER_OF_LICENCE_NODEGROUP_ID = "6397b05c-c443-11ee-94bf-0242ac180006"
@@ -13,6 +14,8 @@ CUR_D_DECISION_NODE_ID = "6bc889fe-c44d-11ee-94bf-0242ac180006"
 CUR_E_PERSON_NODE_ID = "058ccf60-c44d-11ee-94bf-0242ac180006"
 CUR_E_DECISION_NODE_ID = "058cd212-c44d-11ee-94bf-0242ac180006"
 TRANSFER_APPLIED_NODE_ID = "1938e0ac-703d-11ef-934d-0242ac120006"
+CUR_D_APPROVED = "696f00b1-e806-59f0-916d-dc8a39c2ed6c"
+CUR_E_APPROVED = "2aef13e3-9259-58a6-b5be-5e7cbc0d3abe"
 
 CONTACTS_NODEGROUP_ID = "6d290832-5891-11ee-a624-0242ac120004"
 CONTACTS_LICENSEES_NODE_ID = "6d294784-5891-11ee-a624-0242ac120004"
@@ -203,9 +206,14 @@ class TransferOfLicenceFunction(BaseFunction):
         ):
             return
 
-        # Mark the transfer as applied
+        # Both grades have decided, so the transfer is closed out either way; only an approval moves the licence.
         tile.data[TRANSFER_APPLIED_NODE_ID] = True
-        
+        if not (
+            has_list_item(cur_d_decision_value_id, CUR_D_APPROVED)
+            and has_list_item(cur_e_decision_value_id, CUR_E_APPROVED)
+        ):
+            return
+
 
         # This process handles overwriting the applicant
         contacts_applicant = (

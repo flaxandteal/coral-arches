@@ -1,354 +1,595 @@
+// Follows uat-checklists/licensing-workflow.md. Letters, file uploads and map drawing are
+// left out, as in the other workflow specs, and so are the sheet's REMOVE sections.
 describe('Going through the licensing Workflow', function () {
+    const container = Cypress.env('CORAL_CONTAINER');
+
+    before(() => {
+        // CI seeds these in the workflow; locally the spec reseeds the stack it runs against.
+        if (!container) return;
+        cy.exec(
+            `docker exec -e CORAL_ALLOW_TEST_SEED=1 ${container} sh -c ` +
+            `"[ -f /web_root/ENV/bin/activate ] && . /web_root/ENV/bin/activate; cd /web_root/coral 2>/dev/null || cd /app; ` +
+            `python manage.py seed_test_open_applications"`,
+            { timeout: 180000, failOnNonZeroExit: true }
+        );
+    });
 
     beforeEach(() => {
         cy.login();
-        cy.visit('/plugins/init-workflow');
+        cy.visit('/plugins/init-workflow', { timeout: 180000 });
     });
 
-    // Launch the licensing workflow and advance to the Application Details tab.
-    // "Start New" drops straight onto step 1 of 11, "Initialise Excavation
-    // Licence" (info-only), so there is exactly ONE forward step to take before
-    // the Application Details fields appear. Stepping twice here used to fire
-    // licence-initial-step's save a second time before the first had finished,
-    // which 500s on POST /api/tiles (the tile ids are still being allocated),
-    // raises "Something went wrong ... during initialization" and lands the
-    // workflow on Location Details (3/11) with no planning_reference card.
-    function startLicensing() {
-        cy.get('[href="/plugins/open-workflow?workflow-slug=licensing-workflow"] > .workflow-select-card > .workflow-select-wf-circle').click();
-        cy.wait(2000);
-        cy.get('[style="display: flex"] > .fa > span').click();
-        cy.wait(4000);
-        // Initialisation runs server-side and gets slower as licences
-        // accumulate, so it can take minutes on a loaded machine or a
-        // long-lived database; its forward button stays disabled until it
-        // finishes. On a fresh CI database it takes ~13s, but the tests below
-        // run after this spec's first test has created a whole licence, so give
-        // it plenty of room. If it still times out here, suspect the
-        // environment (memory, accumulated Licence resources), not the spec.
-        cy.workflowNext({ timeout: 360000 });     // Initialise -> Application Details
-        cy.get('.card_component.planning_reference', { timeout: 90000 }).should('exist');
-        cy.wait(2000);
-    }
+    // Seeded people and organisations (cypress/seed): the licence moves from one person to the other.
+    const DIRECTOR = 'Test Person';
+    const NEW_DIRECTOR = 'Another Person';
+    const BODY = 'Test Organisation';
+    const NEW_BODY = 'Another Organisation';
 
-    // Fills the Application Details tab. Pass a name (e.g. 'John Smith') to
-    // pick the Applicant/Director relationships by name instead of just
-    // taking the first result, for tests that need a specific person.
-    function fillApplicationDetailsTab(applicantName) {
-        cy.typeInCard('planning_reference', 'test ref');
-        cy.typeInCard('cm_reference_number', 'cm num');
-        if (applicantName) {
-            cy.pickRelationshipByName('Applicant', applicantName);
-            cy.wait(1000);
-            cy.pickRelationshipByName('Nominated Excavation Director(s)', applicantName);
-            cy.wait(1000);
-        } else {
-            cy.pickRelationshipFirst('Applicant');
-            cy.wait(1000);
-            cy.pickRelationshipFirst('Nominated Excavation Director(s)');
-            cy.wait(1000);
-        }
-        cy.pickRelationshipFirst('Employing Body/Bodies');
+    const FOOTER = '.tabbed-workflow-footer-button-container';
+    const REAL_OPTIONS = '.select2-results__option:not(.loading-results):not(.select2-results__option--load-more):not(.select2-results__message)';
+    const CALENDAR = '.bootstrap-datetimepicker-widget';
+    const INFO_BOX = '.tabbed-workflow-step-information-box';
+    const MANY_BUTTONS = '.btn-workflow-tile';
+    const TILE_CARDS = '.wf-multi-tile-step-card';
+    const ACTIVITY_GRAPH = 'b9e0701e-5463-11e9-b5f5-000d3ab1e588';
+    const LICENCE_GRAPH = 'cc5da227-24e7-4088-bb83-a564c4331efd';
+
+    // Set by the first test and used by the ones after it.
+    const licence = {};
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const now = new Date();
+    const todayString = () => `${pad(now.getDate())}-${pad(now.getMonth() + 1)}-${now.getFullYear()}`;
+    const firstOfMonth = () => `01-${pad(now.getMonth() + 1)}-${now.getFullYear()}`;
+
+    const widget = (alias) => `.widget-wrapper.${alias}`;
+    const label = (alias, text) => cy.get(widget(alias), { timeout: 30000 }).should('contain.text', text);
+    const notShown = (selector) => cy.get('body').should(($body) =>
+        expect($body.find(selector).filter(':visible'), selector).to.have.length(0));
+    const closeDropdown = () => {
+        cy.get('.workflow-nav-tab.active').click();
+        notShown('.select2-dropdown');
+    };
+    const openSelect = (alias) => {
+        cy.document().then((doc) => doc.activeElement?.blur());
+        cy.scrollToWidget(alias);
+        cy.get(`${widget(alias)} .select2-selection`).first().click({ scrollBehavior: false });
+        cy.get('.select2-dropdown', { timeout: 10000 }).should('be.visible');
+    };
+    const optionTexts = () => cy.get(REAL_OPTIONS, { timeout: 20000 })
+        .then(($options) => $options.toArray().map((option) => option.textContent.trim()));
+
+    // The dropdown offers exactly these options, in any order.
+    const offers = (alias, expected) => {
+        openSelect(alias);
+        optionTexts().then((texts) => expect([...texts].sort()).to.deep.equal([...expected].sort()));
+        closeDropdown();
+    };
+
+    // Searching for someone who doesn't exist offers "Create a new ..." only where creation is allowed.
+    const createNew = (alias, offered, kinds = ['Person']) => {
+        openSelect(alias);
+        cy.get('.select2-container--open .select2-search__field:visible').first().type('xxxx');
+        cy.wait(2500);
+        kinds.forEach((kind) => cy.get('.select2-container--open .select2-results')
+            .should(offered ? 'contain.text' : 'not.contain.text', `Create a new ${kind}`));
+        closeDropdown();
+    };
+
+    const selected = (alias) => cy.get(`${widget(alias)} .rr-table-row`);
+    const pick = (alias, name) => {
+        cy.pickCardOption(alias, name);
+        cy.wait(1500);
+    };
+
+    // A second pick replaces the first in a single picker and joins it in a multi picker.
+    const single = (alias, first, second) => {
+        pick(alias, first);
+        pick(alias, second);
+        selected(alias).should('have.length', 1).and('contain.text', second);
+    };
+    const multi = (alias, first, second) => {
+        pick(alias, first);
+        pick(alias, second);
+        selected(alias).should('have.length', 2).and('contain.text', first).and('contain.text', second);
+    };
+
+    // Someone already picked can't be picked again.
+    const noDuplicate = (alias, name) => {
+        openSelect(alias);
+        cy.select2Search(name);
+        cy.get('.select2-results__option').contains(name).closest('.select2-results__option')
+            .should('have.attr', 'aria-disabled', 'true');
+        closeDropdown();
+    };
+
+    // The calendar opens on today; with maxDate: today the next month's days shown after this one are disabled.
+    const futureDates = (alias, allowed) => {
+        cy.scrollToWidget(alias);
+        cy.get(`${widget(alias)} input.form-control`).first().click({ force: true });
+        cy.get(`${CALENDAR} td.day.today:visible`).should('have.text', String(now.getDate()));
+        cy.get(`${CALENDAR} td.day.new:visible`).first().should(allowed ? 'not.have.class' : 'have.class', 'disabled');
+        cy.get('.workflow-nav-tab.active').click();
+        notShown(CALENDAR);
+    };
+
+    const step = (title) => cy.get('.workflow-nav-tab.active', { timeout: 90000 }).should('contain.text', title);
+    const forward = () => cy.workflowNext();
+
+    const manyButton = (text) => cy.contains(MANY_BUTTONS, text);
+    // A new selection reaches the tile a moment after select2 shows it; Add straight away keeps the old value.
+    const addEntry = () => {
+        cy.wait(2000);
+        manyButton('Add').should('not.have.class', 'disabled').click();
         cy.wait(1000);
-        cy.fillDate('received_date_n1');
-        cy.fillDate('acknowledged_date_n1');
-        cy.fillDate('proposed_start_date_n1');
-        cy.get('.card_component.duration input').filter(':visible').first().type('2');
-        cy.fillDate('actual_start_date');
-        cy.fillDate('actual_end_date');
-        cy.type_ckeditor('editor3', 'test, Description');
+    };
+
+    const infoBox = (heading, text) => {
+        cy.get(INFO_BOX, { timeout: 30000 }).should('be.visible').and('contain.text', heading).and('contain.text', text);
+        cy.get(`${INFO_BOX} .workflow-information-box-toggle`).should('be.visible').click();
+        notShown(INFO_BOX);
+    };
+
+    const searchIds = (term) => cy.request({
+        url: '/search/resources',
+        qs: {
+            'term-filter': JSON.stringify([{ inverted: false, type: 'string', context: '', context_label: '', id: term, text: term, value: term }]),
+            'paging-filter': 1,
+            tiles: false,
+        },
+    }).then((response) => response.body.results.hits.hits.map((hit) => hit._source.graph_id));
+    // Indexing lags the save, so search until the licence and its activity both show up.
+    const searchIndexed = (term, tries = 15) => searchIds(term).then((graphs) => {
+        if ((graphs.includes(LICENCE_GRAPH) && graphs.includes(ACTIVITY_GRAPH)) || tries <= 1) return graphs;
         cy.wait(2000);
-        // Stage of Application starts unset (its old init default pointed at a
-        // stale/orphaned reference id and has been nulled out), so match by
-        // the card's alias rather than a hard-coded current-value label.
-        cy.get('.card_component.application_stage_type .select2-selection').scrollIntoView().click();
-        cy.wait(2000);
-        cy.get('.select2-results__option').not('.loading-results').not('.select2-results__option--load-more').not('.select2-results__message').first().click();
-        // issue with multi select
-        // cy.get('[label="Excavation Reason(s)"]').click();
-        // cy.wait(2000);
-        // cy.get('.select2-results__option').first().click();
-        cy.get('[type="radio"]').first().click({force: true});
+        return searchIndexed(term, tries - 1);
+    });
+
+    const closeLauncherDropdown = () => {
+        cy.get('.select2-container--open .select2-search__field:visible').first().type('{esc}');
+        notShown('.select2-dropdown');
+    };
+
+    const openLauncher = () => {
+        cy.get('[href="/plugins/open-workflow?workflow-slug=licensing-workflow"] > .workflow-select-card', { timeout: 60000 }).click();
+        cy.contains('button', 'Start New', { timeout: 60000 }).should('be.visible');
+    };
+
+    // Launch a new licence and save its Application ID.
+    function initialiseLicence() {
+        openLauncher();
+        cy.contains('button', 'Start New').click();
+        step('Initialise Excavation Licence');
+        cy.get('[aria-label="Application ID"]', { timeout: 90000 }).should(($input) => expect($input.val()).to.match(/^EL\/\d{4}\//))
+            .invoke('val').then((id) => { licence.pendingId = id; });
+        // Initialisation runs server-side and can take a while on a busy machine.
+        cy.workflowNext({ timeout: 360000 });
+        step('Application Details');
     }
 
-    function fillLocationDetailsTab() {
+    function fillLocation() {
         cy.typeInCard('building_name_value', 'test building');
         cy.typeInCard('street_value', 'street');
         cy.typeInCard('town_or_city_value', 'city');
         cy.typeInCard('postcode_value', 'bt561ag');
-        cy.get('.council').filter(':visible').first().scrollIntoView();
-        cy.get('.council').filter(':visible').first().find('.select2-selection').first().click();
-        cy.get('.select2-dropdown', { timeout: 10000 }).should('be.visible');
-        cy.get('.select2-results__option').contains('Causeway Coast and Glens').click();
+        cy.pickCardOption('council', 'Causeway Coast and Glens');
     }
 
-    // Geospatial Details renders the standard Mapbox GL geometry widget, not
-    // a text-entry coordinate field. No Mapbox token is configured in this
-    // dev environment ("An API access token is required to use Mapbox GL"),
-    // so the map itself cannot be driven headlessly -- same situation as the
-    // Map tab skipped in 07_incident_report. The step is optional
-    // (required: false), so just confirm it rendered and move on.
-    function fillGeospatialDetailsTab() {
-        cy.contains('Geospatial Coordinates');
-    }
+    it('Launches, initialises and records a granted, transferred and extended licence', function () {
+        // Open Workflow
+        openLauncher();
+        cy.contains('Excavation Licensing').should('be.visible');
+        cy.get('.select2-selection[aria-label^="Select Licence"]').first().should('contain.text', 'Start new or please select from below');
+        cy.contains('button', 'Open Selected').should('be.disabled');
+        cy.contains('button', 'Start New').click();
 
-    function fillAdditionalFilesTab() {
-        cy.setBooleanTrue('application_form');
-        cy.setBooleanTrue('pow');
-        cy.setBooleanTrue('council_letter');
-        cy.setBooleanTrue('developer_funding_form');
-    }
+        // Initialise Excavation Licence
+        step('Initialise Excavation Licence');
+        cy.get('.workflow-name').should('have.text', 'Licensing');
+        cy.get('.workflow-step-title').should('contain.text', 'Initialise Excavation Licence');
+        infoBox('Important Information', 'Please note that it could take up to a minute to complete the initialisation for the Licence application.');
+        label('resourceid', 'Application ID');
+        cy.get('[aria-label="Application ID"]', { timeout: 90000 }).should('be.disabled')
+            .and(($input) => expect($input.val()).to.match(/^EL\/\d{4}\//))
+            .invoke('val').then((id) => { licence.appId = id; });
+        cy.get(FOOTER).should('not.contain.text', 'Undo');
+        // A double click still makes one licence.
+        cy.get(FOOTER).find('button:not([disabled])').contains('Save and Continue').dblclick();
+        step('Application Details');
+        cy.then(() => searchIndexed(licence.appId)).then((graphs) => {
+            expect(graphs.filter((graph) => graph === LICENCE_GRAPH), 'one licence').to.have.length(1);
+            expect(graphs, 'its activity').to.include(ACTIVITY_GRAPH);
+        });
 
-    function fillCommunicationsTab() {
-        cy.get('.col-xs-12 > .form-control').filter(':visible').first().clear({force: true});
-        cy.get('.col-xs-12 > .form-control').filter(':visible').first().type('test', {force: true});
-    }
+        // Application Details
+        label('activity_name', 'Site Name');
+        cy.typeInCard('activity_name', 'Licensing Test Site');
+        label('planning_reference', 'Planning Reference');
+        cy.typeInCard('planning_reference', 'PLAN-TEST');
+        label('cm_reference_number', 'CM Container Number');
+        cy.typeInCard('cm_reference_number', 'CM-TEST');
 
-    function fillRecordDecisionTab() {
-        // Cur Grade E Decision is now a reference (controlled-list) field, so
-        // its current-value label text no longer includes "Grant licence" --
-        // match by aria-label prefix and take whatever option is available.
-        cy.get('.select2-selection[aria-label^="Cur Grade E Decision, "]').filter(':visible').first().scrollIntoView().click();
+        label('applicant', 'Applicant');
+        createNew('applicant', true);
+        single('applicant', NEW_DIRECTOR, DIRECTOR);
+
+        label('licensee', 'Nominated Excavation Director(s)');
+        createNew('licensee', true);
+        pick('licensee', DIRECTOR);
+        // A coloured box and a grey box per director; the grey box now counts every licence, not just approved ones.
+        cy.get(`${widget('licensee')}`).invoke('text').should('match', /Ok\s*:\s*Test Person\s*This person has \d+ open applications\. It is ok to proceed\./)
+            .and('match', /This licensee has had a total of \d+ licences\./);
+        noDuplicate('licensee', DIRECTOR);
+        pick('licensee', NEW_DIRECTOR);
+        selected('licensee').should('have.length', 2);
+        cy.get(`${widget('licensee')}`).invoke('text').should('match', /has \d+ open applications.*has \d+ open applications/s);
+        // Removing one leaves the other's boxes; removing both leaves none.
+        selected('licensee').contains(NEW_DIRECTOR).closest('.rr-table-row').find('button[data-bind*="deleteRelationship"]').first().click({ force: true });
+        selected('licensee').should('have.length', 1);
+        cy.get(`${widget('licensee')}`).invoke('text').should('not.match', /has \d+ open applications.*has \d+ open applications/s);
+
+        label('employing_body', 'Employing Body');
+        multi('employing_body', BODY, NEW_BODY);
+        noDuplicate('employing_body', BODY);
+
+        ['received_date_n1', 'acknowledged_date_n1'].forEach((alias) => futureDates(alias, false));
+        ['proposed_start_date_n1', 'actual_start_date', 'actual_end_date'].forEach((alias) => futureDates(alias, true));
+        label('received_date_n1', 'Received Date');
+        label('acknowledged_date_n1', 'Acknowledged Date');
+        label('proposed_start_date_n1', 'Proposed Start Date');
+        label('actual_start_date', 'Actual Start Date');
+        label('actual_end_date', 'Actual End Date');
+        cy.replaceDate('received_date_n1', firstOfMonth());
+        cy.replaceDate('acknowledged_date_n1', firstOfMonth());
+        cy.fillDate('proposed_start_date_n1');
+        cy.fillDate('actual_start_date');
+        cy.fillDate('actual_end_date');
+        label('duration', 'Duration');
+        cy.typeInCard('duration', 'Two weeks');
+        label('application_details_note', 'Notes');
+        cy.get(`${widget('application_details_note')} .cke`).should('exist');
+        cy.typeRichText('application_details_note', 'Application notes');
+
+        // Out of the sheet (REMOVE), but Granted is what makes a licence number.
+        cy.pickCardOption('application_stage_type', 'Granted');
+        cy.get('[type="radio"]').first().click({ force: true });
+        forward();
+
+        // Location Details
+        step('Location Details');
+        fillLocation();
+        forward();
+
+        // Geospatial Details: drawing needs a Mapbox token, so only the fields around the map.
+        step('Geospatial Details');
+        label('geospatial_coordinates', 'Geospatial Coordinates');
+        cy.get(widget('feature_shape')).should('exist');
+        cy.pickCardOption('feature_shape');
+        notShown('[aria-label*="Irish Grid"]');
+        forward();
+
+        // Additional Files
+        step('Additional Files');
+        [['application_form', 'Have you validated an Application Form?'], ['pow', 'Have you validated a POW file?'],
+            ['council_letter', 'Have you validated a Council Letter?'], ['developer_funding_form', 'Have you validated a Developer Funding Form?']]
+            .forEach(([alias, text]) => {
+                label(alias, text);
+                cy.setBooleanTrue(alias);
+            });
+        forward();
+
+        // Communications
+        step('Communications');
+        cy.contains('.wf-step-multi-tile-container h4', 'Communications');
+        cy.get(`${widget('date')} input.form-control`).first().should('have.value', todayString());
+        futureDates('date', false);
+        label('subject', 'Subject');
+        label('communication_description', 'Email Content');
+        label('attendees', 'Participants');
+        createNew('attendees', true, ['Person', 'Organization']);
+        cy.intercept('POST', '/tile').as('communicationSave');
+        // First row on another date, then one left on the prefilled date.
+        cy.replaceDate('date', firstOfMonth());
+        cy.scrollToWidget('subject');
+        cy.typeInCard('subject', 'First subject');
+        cy.typeRichText('communication_description', 'First email');
+        pick('attendees', DIRECTOR);
+        addEntry();
+        cy.get(TILE_CARDS).should('have.length', 1).and('contain.text', 'First subject').and('contain.text', firstOfMonth());
+        cy.get(`${widget('date')} input.form-control`).first().should('have.value', todayString());
+        cy.scrollToWidget('subject');
+        cy.typeInCard('subject', 'Second subject');
+        pick('attendees', NEW_DIRECTOR);
+        addEntry();
+        cy.get(TILE_CARDS).should('have.length', 2);
+        cy.get(TILE_CARDS).first().should('contain.text', 'Second subject').and('contain.text', todayString());
+        forward();
+        cy.wait(['@communicationSave', '@communicationSave']).each((save) => expect(save.response.statusCode).to.eq(200));
+
+        // Record Decision
+        step('Record Decision');
+        label('grade_e_decision', 'Cur Grade E Decision');
+        offers('grade_e_decision', ['Grant licence', 'Do not grant licence']);
+        cy.pickCardOption('grade_e_decision', 'Grant licence');
+        label('grade_e_actor', 'Made By');
+        createNew('grade_e_actor', false);
+        multi('grade_e_actor', DIRECTOR, NEW_DIRECTOR);
+        noDuplicate('grade_e_actor', DIRECTOR);
+        label('grade_d_decision', 'Cur Grade D Decision');
+        offers('grade_d_decision', ['Approved', 'Decline']);
+        label('grade_d_actor', 'Made By');
+        createNew('grade_d_actor', false);
+        multi('grade_d_actor', DIRECTOR, NEW_DIRECTOR);
+        noDuplicate('grade_d_actor', DIRECTOR);
+        cy.get(`${widget('cm_reference_number')} input.form-control`).first().should('have.value', 'CM-TEST');
+
+        // Issue Date: no future dates; Valid Until follows six months on.
+        label('issue_date', 'Issue Date');
+        futureDates('issue_date', false);
+        cy.replaceDate('issue_date', firstOfMonth());
+        cy.then(() => {
+            const until = new Date(now.getFullYear(), now.getMonth() + 6, 0);
+            cy.get(`${widget('valid_until_date')} input.form-control`).first()
+                .should('have.value', `${pad(until.getDate())}-${pad(until.getMonth() + 1)}-${until.getFullYear()}`);
+        });
+        label('valid_until_date', 'Valid Until');
+        cy.typeRichText('decision_notes', 'Decision notes');
+
+        // Declining doesn't grant, even with the stage at Granted.
+        cy.pickCardOption('grade_d_decision', 'Decline');
+        forward();
+        step('Letter');
+        notShown('.ep-form-alert');
+        cy.contains(FOOTER + ' button', 'Previous Step').click();
+        step('Record Decision');
+
+        // Approved and Granted: the licence number banner. Wait for the saved Decline to load before changing it.
+        cy.get('.loading-mask:visible', { timeout: 60000 }).should('not.exist');
+        cy.get(`${widget('grade_d_decision')} .select2-selection`, { timeout: 60000 }).first().should('contain.text', 'Decline');
+        cy.pickCardOption('grade_d_decision', 'Approved');
+        cy.get(`${widget('grade_d_decision')} .select2-selection`).first().should('contain.text', 'Approved');
+        cy.contains(`${FOOTER} button:not([disabled])`, 'Save and Continue').click();
+        cy.contains('.ep-form-alert:visible', /Application status is "Granted"\. Licence Number: AE\/\d{4}\/\d{3}\. Click "Ok" to continue\./, { timeout: 60000 })
+            .invoke('text').then((text) => { licence.number = text.match(/AE\/\d{4}\/\d{3}/)[0]; });
+        cy.contains('.ep-form-alert:visible', 'With that a licence number has been generated that will now be used to identify this application.');
+        cy.get('.ep-form-alert:visible .ep-form-alert-default-dismiss').should('exist');
+        cy.get('.ep-form-alert-buttons .btn:visible').contains('OK').click();
+        step('Letter');
+
+        // Letter is left to the letters work.
+        forward();
+
+        // Amendments: transfer the licence to the new director, and extend it.
+        step('Amendments');
+        cy.contains('.wf-step-multi-tile-container h4', 'Transfer of Licence');
+        cy.contains('.wf-step-multi-tile-container h4', 'Extension of Licence');
+
+        createNew('former_licensee', false);
+        multi('former_licensee', DIRECTOR, NEW_DIRECTOR);
+        selected('former_licensee').contains(NEW_DIRECTOR).closest('.rr-table-row').find('button[data-bind*="deleteRelationship"]').first().click({ force: true });
+        label('applicant_n1', 'New Applicant');
+        createNew('applicant_n1', true);
+        single('applicant_n1', DIRECTOR, NEW_DIRECTOR);
+        createNew('new_licensee', true);
+        pick('new_licensee', NEW_DIRECTOR);
+        noDuplicate('new_licensee', NEW_DIRECTOR);
+        multi('new_company', BODY, NEW_BODY);
+        futureDates('date_requested_value', false);
+        cy.replaceDate('date_requested_value', firstOfMonth());
+        offers('grade_e_decision_n1', ['Approve transfer of licence', 'Do not approve transfer']);
+        cy.pickCardOption('grade_e_decision_n1', 'Approve transfer of licence');
+        label('grade_e_actor_n1', 'Made By');
+        createNew('grade_e_actor_n1', false);
+        multi('grade_e_actor_n1', DIRECTOR, NEW_DIRECTOR);
+        noDuplicate('grade_e_actor_n1', DIRECTOR);
+        cy.pickCardOption('grade_d_decision_n1', 'Approved');
+        multi('grade_d_actor_n1', DIRECTOR, NEW_DIRECTOR);
+        noDuplicate('grade_d_actor_n1', DIRECTOR);
+        label('issued_date_value', 'Issued Date');
+        futureDates('issued_date_value', false);
+        cy.replaceDate('issued_date_value', firstOfMonth());
+        cy.intercept('POST', '/tile').as('amendmentSave');
+        cy.get(`.workflow-component:has(${widget('former_licensee')}) ${MANY_BUTTONS}`).contains('Add').click();
+
+        // Extension: approved by both grades, to the end of next year. Extension Applied is the function's to set.
+        cy.contains('.wf-step-multi-tile-container h4', 'Extension of Licence');
+        label('extension_of_licence_applied', 'Extension Applied');
+        cy.get(`${widget('extension_of_licence_applied')} label[role="radio"]`).filter(':visible')
+            .should('have.length', 2).each(($radio) => expect($radio).to.have.class('disabled'));
+        futureDates('date_of_request_value', false);
+        cy.replaceDate('date_of_request_value', firstOfMonth());
+        offers('grade_e_decision_n2', ['Approve extension', 'Do not approve extension']);
+        cy.pickCardOption('grade_e_decision_n2', 'Approve extension');
+        createNew('grade_e_actor_n2', false);
+        multi('grade_e_actor_n2', DIRECTOR, NEW_DIRECTOR);
+        noDuplicate('grade_e_actor_n2', DIRECTOR);
+        cy.pickCardOption('grade_d_decision_n2', 'Approved');
+        createNew('grade_d_actor_n2', false);
+        multi('grade_d_actor_n2', DIRECTOR, NEW_DIRECTOR);
+        noDuplicate('grade_d_actor_n2', DIRECTOR);
+        label('issue_date_n1', 'Valid From');
+        label('valid_until_date_n1', 'Valid To');
+        futureDates('issue_date_n1', true);
+        futureDates('valid_until_date_n1', true);
+        cy.replaceDate('issue_date_n1', todayString());
+        cy.replaceDate('valid_until_date_n1', `31-12-${now.getFullYear() + 1}`);
         cy.wait(2000);
-        cy.get('.select2-results__option').not('.loading-results').not('.select2-results__option--load-more').not('.select2-results__message').first().click();
+        cy.get(`.workflow-component:has(${widget('date_of_request_value')}) ${MANY_BUTTONS}`).contains('Add').click();
+        forward();
+        cy.wait(['@amendmentSave', '@amendmentSave']).each((save) => expect(save.response.statusCode).to.eq(200));
+
+        // Excavation Report
+        step('Excavation Report');
+        label('document_reference_value', 'Document Reference');
+        futureDates('report_submitted', false);
+        cy.replaceDate('report_submitted', firstOfMonth());
+        // The sheet's five, which the list now joins with Received and Not Received.
+        openSelect('classification_type');
+        optionTexts().then((texts) => expect(texts).to.include.members(['Summary', 'Unclassified', 'Interim', 'Preliminary', 'Final']));
+        closeDropdown();
+        cy.pickCardOption('classification_type', 'Final');
+        futureDates('classification_date_value', false);
+        cy.replaceDate('classification_date_value', firstOfMonth());
+        label('classified_by_value', 'Classified By');
+        createNew('classified_by_value', false);
+        pick('classified_by_value', DIRECTOR);
+        offers('gis_dataset_received', ['N/A', 'No', 'Yes']);
+        cy.pickCardOption('gis_dataset_received', 'Yes');
+        offers('gis_dataset_checked_correct', ['N/A', 'No', 'Yes']);
+        cy.pickCardOption('gis_dataset_checked_correct', 'Yes');
+        offers('archaeology_found', ['No', 'Yes']);
+        cy.pickCardOption('archaeology_found', 'Yes');
+        futureDates('date_reported_value', false);
+        cy.replaceDate('date_reported_value', firstOfMonth());
+        cy.typeRichText('archaeology_description', 'Report notes');
+        // Document Reference is what Add waits for.
+        manyButton('Add').should('have.class', 'disabled');
+        cy.scrollToWidget('document_reference_value');
+        cy.typeInCard('document_reference_value', 'REPORT-1');
+        addEntry();
+        cy.get(TILE_CARDS).should('have.length', 1).and('contain.text', 'REPORT-1');
+        cy.scrollToWidget('document_reference_value');
+        cy.typeInCard('document_reference_value', 'REPORT-2');
+        // Add also waits for the Classification Date, which the step makes required; the sheet only lists Document Reference.
+        cy.get(`${widget('classification_date_value')} input.form-control`).first().should('have.value', '');
+        manyButton('Add').should('have.class', 'disabled');
+        cy.replaceDate('classification_date_value', firstOfMonth());
+        cy.pickCardOption('classification_type', 'Interim');
+        addEntry();
+        cy.get(TILE_CARDS).should('have.length', 2);
+        // Editing loads the report back into the fields, and saving it updates the entry.
+        cy.get(TILE_CARDS).contains('REPORT-1').closest(TILE_CARDS).contains('Edit').click();
+        cy.get(`${widget('document_reference_value')} input.form-control`).first().should('have.value', 'REPORT-1');
+        cy.scrollToWidget('document_reference_value');
+        cy.typeInCard('document_reference_value', 'REPORT-1 revised');
         cy.wait(2000);
-        cy.pickRelationshipFirst('Made By');
-        cy.wait(1000);
-        // this select doesn't work for some reason
-        // cy.get('[aria-label="Cur Grade D Decision, Approved"]').click();
-        // cy.wait(2000);
-        // cy.get('.select2-results__option').first().click();
-        cy.pickRelationshipFirst('Made By');
-        cy.wait(1000);
-        cy.type_ckeditor('editor11', 'test, Description');
-    }
+        manyButton('Save').click();
+        cy.get(TILE_CARDS).should('have.length', 2).and('contain.text', 'REPORT-1 revised');
+        forward();
 
-    function fillAmendmentsTab() {
-        cy.pickRelationshipFirst('Transfer of Licence');
-        cy.wait(1000);
-        cy.pickRelationshipFirst('New Applicant');
-        cy.wait(1000);
-        cy.pickRelationshipFirst('Former Employing Body');
-        cy.wait(1000);
-        cy.fillDate('date_requested_value');
-        // Match the decision widgets by aria-label prefix - the label carries
-        // the current value, which differs from the hard-coded one.
-        cy.pickDomainByLabel('Cur Grade E Decision', 'Do not approve transfer');
-        cy.pickRelationshipFirst('Made By');
-        cy.wait(1000);
-        cy.pickDomainByLabel('Cur Grade D Decision', 'Decline');
-        cy.pickRelationshipFirst('Made By');
-        cy.wait(1000);
-        cy.pickRelationshipFirst('Made By');
-        cy.wait(1000);
-        cy.pickRelationshipFirst('Made By');
-        cy.wait(1000);
-        cy.fillDate('issued_date_value');
-    }
+        // Summary
+        step('Summary');
+        infoBox('Workflow Complete: Review your work', 'Please review the summary information. You can go back to a previous step to make changes or "Quit Workflow" to discard your changes and start over');
+        cy.then(() => cy.contains(`Excavation Licence ${licence.number}`, { timeout: 60000 }));
+        cy.get(FOOTER).should('contain.text', 'Previous Step').and('not.contain.text', 'Next Step');
 
-    function fillFinalReportTab() {
-        cy.get('.col-xs-12 > .form-control').filter(':visible').first().clear({force: true});
-        cy.get('.col-xs-12 > .form-control').filter(':visible').first().type('test', {force: true});
-        cy.fillDate('report_submitted');
-        cy.get(':nth-child(1) > .workflow-component > .workflow-component-element').click({force: true});
-        // Classification Type defaults to "Unclassified", so pick by card
-        // rather than by a hard-coded aria-label value.
-        cy.pickCardOption('classification_type');
-        cy.wait(1000);
-        cy.fillDate('classification_date_value');
-        cy.pickRelationshipFirst('Classified By');
-        cy.wait(1000);
-        // GIS Dataset Received / GIS Dataset Checked & Correct / Archaeology
-        // Found used to be booleans (radio buttons); they are now reference
-        // (controlled-list) yes/no fields rendered as select2 dropdowns.
-        cy.pickCardOption('gis_dataset_received');
-        cy.wait(1000);
-        cy.pickCardOption('gis_dataset_checked_correct');
-        cy.wait(1000);
-        cy.pickCardOption('archaeology_found');
-        cy.wait(1000);
-        cy.fillDate('date_reported_value');
-        // NB: click() takes a SINGLE options object - click({force:true},
-        // {multiple:true}) is read as (position, options), so `multiple` is
-        // dropped and the call throws on a multi-element subject.
-        cy.get('[style="display: flex; justify-content: flex-end; padding: 0 18px;"] > .btn-success')
-            .click({ force: true, multiple: true });
-        cy.wait(2000);
-    }
+        // The approved extension moved the licence's Valid Until.
+        cy.get('.workflow-nav-tab').contains('Record Decision').click();
+        cy.get(`${widget('valid_until_date')} input.form-control`, { timeout: 60000 }).first()
+            .should('have.value', `31-12-${now.getFullYear() + 1}`);
 
-    // Save/complete the Final Report step and confirm the completion alert if
-    // one is shown. The click lands on the final "Final Report" -> "Summary"
-    // (licence-complete) transition, step 11/11, so the workflow is not
-    // actually complete yet - call this twice, once per step.
-    function saveAndConfirmAlert() {
-        // On the final (Summary) step the footer only shows "Previous Step" --
-        // completion instead happens via the top "Save and Complete Workflow"
-        // control, so fall back to that when the footer has no forward button.
-        cy.get('body').then(($b) => {
-            const $footerBtn = $b
-                .find('.tabbed-workflow-footer-button-container')
-                .filter((_, el) => /Save and Complete|Save and Continue|Next Step|Save/.test(el.textContent));
-            if ($footerBtn.length) {
-                cy.get('.tabbed-workflow-footer-button-container')
-                    .contains(/Save and Complete|Save and Continue|Next Step|Save/)
-                    .click({ force: true });
-            } else {
-                cy.get('.workflow-top-control')
-                    .contains(/Save and [Cc]omplete Workflow/)
-                    .scrollIntoView()
-                    .click({ force: true });
+        cy.contains('Save and Complete Workflow').click();
+        cy.get('body').then(($body) => {
+            if ($body.find('.ep-form-alert-buttons .btn:visible').length) {
+                cy.get('.ep-form-alert-buttons .btn:visible').first().click();
             }
         });
-        cy.wait(4000);
-        cy.get('body').then(($b) => {
-            if ($b.find('.ep-form-alert-buttons .btn').length) {
-                cy.get('.ep-form-alert-buttons .btn').first().click();
-            }
-        });
-    }
-
-    it('Run through all licensing workflow fields', function () {
-        startLicensing();
-
-        fillApplicationDetailsTab();
-        cy.workflowNext();          // Application Details -> Location Details
-        cy.wait(4000);
-
-        fillLocationDetailsTab();
-        cy.workflowNext();          // Location Details   -> Geospatial Details
-        cy.wait(4000);
-
-        fillGeospatialDetailsTab();
-        cy.workflowNext();          // Geospatial Details -> Additional Files
-        cy.wait(4000);
-
-        fillAdditionalFilesTab();
-        cy.workflowNext();          // Additional Files   -> Communications
-        cy.wait(4000);
-
-        fillCommunicationsTab();
-        cy.workflowNext();          // Communications     -> Record Decision
-        cy.wait(4000);
-
-        fillRecordDecisionTab();
-        // No issue_date widget on this workflow - Record Decision ends at the
-        // decision notes, then the (card-less) Letter tab, then Amendments.
-        cy.workflowNext();          // Record Decision    -> Letter
-        cy.wait(4000);
-        cy.workflowNext();          // Letter             -> Amendments
-        cy.wait(6000);
-
-        fillAmendmentsTab();
-        cy.workflowNext();          // Amendments         -> Final Report
-        cy.wait(4000);
-
-        fillFinalReportTab();
-        // Finish the workflow. Target the footer button explicitly - a blanket
-        // `.btn-success` click races the completion re-render and detaches.
-        saveAndConfirmAlert();
-        cy.wait(2000);
-        saveAndConfirmAlert();       // Final Report -> Summary, then Summary -> complete
-
-        // Workflow completes and returns to the workflow launcher list.
-        cy.location('pathname', { timeout: 20000 }).should('include', '/plugins/init-workflow');
-        cy.get('.workflow-select-card', { timeout: 20000 }).should('have.length.greaterThan', 0);
+        cy.location('pathname', { timeout: 60000 }).should('include', '/plugins/init-workflow');
     });
 
-    // it('Should transfer licence', function () {
-    //     startLicensing();
+    it('Reopens the licence with the transfer, licence number and reports in place', function () {
+        openLauncher();
+        cy.get('.select2-selection[aria-label^="Select Licence"]').first().click();
+        cy.then(() => {
+            cy.select2Search(licence.number);
+            cy.get(REAL_OPTIONS, { timeout: 30000 }).contains(licence.number).click();
+        });
+        cy.contains('button', 'Open Selected').should('be.enabled').click();
 
-    //     fillApplicationDetailsTab('John Smith');
-    //     cy.get('.tabbed-workflow-footer-button-container > .btn-success > .verbose').click();
-    //     cy.get(':nth-child(2) > .verbose').click();
-    //     cy.get(':nth-child(2) > .verbose').click();
-    //     cy.get(':nth-child(2) > .verbose').click();
-    //     cy.get(':nth-child(2) > .verbose').click();
-    //     cy.get(':nth-child(2) > .verbose').click();
-    //     cy.get(':nth-child(2) > .verbose').click();
+        cy.get('.workflow-nav-tab', { timeout: 90000 }).contains('Application Details').click();
+        // The transfer replaced the director and the applicant.
+        selected('licensee').should('have.length', 1).and('contain.text', NEW_DIRECTOR);
+        selected('applicant').should('have.length', 1).and('contain.text', NEW_DIRECTOR);
 
-    //     fillTransferAmendmentsTab();
-    //     cy.get('.tabbed-workflow-footer-button-container').contains('Save and Continue').should('be.visible').click({force: true});
-    //     cy.wait(2000);
-    //     // Confirm the transfer save didn't fail (see 'ep-alert-red' in
-    //     // coral/media/js/viewmodels/workflow.js's tile-save error path).
-    //     cy.get('.ep-alert-red').should('not.exist');
-    // })
+        cy.get('.workflow-nav-tab').contains('Record Decision').click();
+        cy.then(() => cy.get(`${widget('licence_number_value')} input.form-control`, { timeout: 60000 }).first()
+            .should('have.value', licence.number));
 
-    // function fillTransferAmendmentsTab() {
-    //     cy.pickRelationshipByName('Transfer of Licence', 'John Smith');
-    //     cy.wait(2000);
-    //     cy.pickRelationshipByName('New Applicant', 'Test Person');
-    //     cy.wait(1000);
-    //     cy.pickRelationshipByName('Nominated Excavation Director(s)', 'John Smith');
-    //     cy.wait(1000);
-    //     cy.pickRelationshipFirst('Former Employing Body');
-    //     cy.wait(1000);
-    //     cy.pickRelationshipFirst('Employing Body/Bodies');
-    //     cy.wait(1000);
-    //     cy.get('.card_component.date_requested_value > .row > .form-group > .col-xs-12 > [style="display: flex; gap: 8px;"] > .input-group > .form-control').click({force: true});
-    //     cy.get('.card_component.date_requested_value > .row').click({force: true});
-    //     cy.pickDomainByLabel('Cur Grade E Decision', 'Approve transfer of licence');
-    //     cy.pickRelationshipFirst('Made By');
-    //     cy.wait(1000);
-    //     cy.pickDomainByLabel('Cur Grade D Decision', 'Approved');
-    //     cy.pickRelationshipFirst('Made By');
-    //     cy.wait(1000);
-    //     cy.pickRelationshipByName('Made By', 'John Smith');
-    //     cy.pickRelationshipByName('Made By', 'John Smith');
-    //     cy.get('[style="display: flex; justify-content: flex-end; padding: 0 18px;"] > .btn-success').contains('Add').click({ multiple: true });
-    //     cy.wait(2000);
-    // }
+        cy.get('.workflow-nav-tab').contains('Excavation Report').click();
+        cy.get(TILE_CARDS, { timeout: 60000 }).should('have.length', 2)
+            .and('contain.text', 'REPORT-1 revised').and('contain.text', 'REPORT-2');
+    });
 
-    // it('Should extend licence', function () {
-    //     startLicensing();
+    it('Explains what a transfer of licence is missing', function () {
+        initialiseLicence();
 
-    //     cy.typeInCard('planning_reference', 'test ref');
-    //     cy.typeInCard('cm_reference_number', 'cm num');
-    //     cy.pickRelationshipByName('Applicant', 'John Smith');
-    //     cy.pickRelationshipByName('Nominated Excavation Director(s)', 'John Smith');
-    //     cy.get('[aria-label="Employing Body/Bodies, Add new Relationship"]').click();
-    //     cy.wait(2000);
-    //     cy.get('.select2-results__option').first().click();
-    //     // Walk Application Details -> Amendments. A bare ':nth-child(2) > .verbose'
-    //     // matches the footer save button, which is disabled on tabs with no
-    //     // edits; workflowNext() picks whichever forward label is live.
-    //     cy.workflowNext();          // Application Details -> Location Details
-    //     cy.wait(4000);
-    //     // Location Details is required - the footer forward button stays
-    //     // disabled until the address is filled in.
-    //     fillLocationDetailsTab();
-    //     cy.workflowNext();          // Location Details  -> Geospatial Details
-    //     cy.wait(4000);
-    //     cy.workflowNext();          // Geospatial Details -> Additional Files
-    //     cy.wait(4000);
-    //     cy.workflowNext();          // Additional Files  -> Communications
-    //     cy.wait(4000);
-    //     cy.workflowNext();          // Communications    -> Record Decision
-    //     cy.wait(4000);
-    //     cy.workflowNext();          // Record Decision   -> Letter
-    //     cy.wait(4000);
-    //     cy.workflowNext();          // Letter            -> Amendments
-    //     cy.wait(6000);
+        // Seeded directors (seed_test_open_applications): open applications against the limit of 6, and all their licences.
+        cy.get('.loading-mask:visible', { timeout: 60000 }).should('not.exist');
+        cy.get(`${widget('application_details_note')} .cke`, { timeout: 60000 }).should('exist');
+        cy.wait(2000);
+        [
+            ['Open Apps Four', 'Ok', 4, 'It is ok to proceed.', 4],
+            ['Open Apps Five', 'Ok', 5, 'It is ok to proceed.', 5],
+            ['Open Apps Six', 'Maximum Limit', 6, 'Continuing with this application will exceed their limit.', 6],
+            ['Open Apps Seven', 'Exceeded', 7, 'They are currently over the limit of open applications.', 7],
+            ['Closed Apps One', 'Ok', 0, 'It is ok to proceed.', 1],
+            ['Closed Apps Three', 'Ok', 0, 'It is ok to proceed.', 3],
+        ].forEach(([name, title, open, message, total]) => {
+            pick('licensee', name);
+            cy.get(widget('licensee')).invoke('text').should('match', new RegExp(`${title}\\s*:\\s*${name}\\s*This person has ${open} open applications\\.\\s*${message.replace('.', '\\.')}`))
+                .and('match', new RegExp(`This licensee has had a total of ${total} licences\\.`));
+            selected('licensee').contains(name).closest('.rr-table-row').find('button[data-bind*="deleteRelationship"]').first().click({ force: true });
+            selected('licensee').should('not.exist');
+        });
+        // No director yet: Location Details is the only required step on the way.
+        forward();
+        step('Location Details');
+        fillLocation();
+        forward();
+        ['Geospatial Details', 'Additional Files', 'Communications', 'Record Decision', 'Letter'].forEach((title) => {
+            step(title);
+            forward();
+        });
+        step('Amendments');
 
-    //     fillExtendAmendmentsTab();
-    //     cy.get('.tabbed-workflow-footer-button-container > .btn-success > .verbose').click();
-    //     cy.wait(2000);
-    //     // Confirm the extension save didn't fail (see 'ep-alert-red' in
-    //     // coral/media/js/viewmodels/workflow.js's tile-save error path).
-    //     cy.get('.ep-alert-red').should('not.exist');
-    // })
+        // A rejected save drops the unsaved row, so each attempt fills the transfer in again.
+        const attemptTransfer = (fields) => {
+            cy.get(widget('date_requested_value'), { timeout: 60000 }).should('exist');
+            cy.replaceDate('date_requested_value', firstOfMonth());
+            Object.entries(fields).forEach(([alias, name]) => pick(alias, name));
+            cy.wait(2000);
+            cy.get(`.workflow-component:has(${widget('former_licensee')}) ${MANY_BUTTONS}`).contains('Add').click();
+            cy.contains(`${FOOTER} button:not([disabled])`, 'Save and Continue').click();
+        };
+        const banner = (message) => {
+            cy.contains('.ep-form-alert:visible', message, { timeout: 60000 });
+            cy.get('.ep-form-alert:visible .ep-form-alert-default-dismiss i').click();
+            // A failed save leaves Save usable for the retry.
+            cy.get(`${FOOTER} .btn-success, ${FOOTER} .btn-primary`, { timeout: 10000 }).should('not.be.disabled');
+        };
 
-    // function fillExtendAmendmentsTab() {
-    //     cy.get(':nth-child(1) > .row > .form-group > .col-xs-12 > .pad-hor > [data-bind="css: { \'active\': value() === true, \'disabled\': disabled }, onEnterkeyClick, onSpacekeyClick, click: function(e){setValue(true)}, attr: {\'aria-checked\': value() === true}"]').click();
-    //     cy.get(':nth-child(2) > .row > .form-group > .col-xs-12 > [style="display: flex; gap: 8px;"] > .input-group > .form-control').click( {force: true});
-    //     cy.get(':nth-child(2) > .row > .form-group > .col-xs-12 > [style="display: flex; gap: 8px;"]').click( {force: true});
-    //     cy.pickDomainByLabel('Cur Grade E Decision', 'Approve extension');
-    //     cy.pickRelationshipByName('Made By', 'John Smith');
-    //     cy.pickDomainByLabel('Cur Grade D Decision', 'Approved');
-    //     cy.pickRelationshipByName('Made By', 'John Smith');
-    //     cy.get(':nth-child(19) > .row > .form-group > .col-xs-12 > [style="display: flex; gap: 8px;"] > .input-group > .form-control').click( {force: true});
-    //     cy.get(':nth-child(19) > .row > .form-group > .col-xs-12 > [style="display: flex; gap: 8px;"]').click( {force: true});
-    //     cy.get(':nth-child(20) > .row > .form-group > .col-xs-12 > [style="display: flex; gap: 8px;"] > .input-group > .form-control').click( {force: true});
-    //     cy.get(':nth-child(2) > .workflow-component > .workflow-component-element > .card-component > .new-provisional-edit-card-container > .card > .widgets > :nth-child(1) > :nth-child(20) > .row > .form-group').click( {force: true});
-    //     cy.get(':nth-child(2) > .workflow-component > [style="display: flex; justify-content: flex-end; padding: 0 18px;"] > .btn-success').click();
-    // }
+        attemptTransfer({});
+        banner('No Nominated Excavation Directors found on the Application Details page.');
+
+        cy.get('.workflow-nav-tab').contains('Application Details').click();
+        pick('licensee', DIRECTOR);
+        // Saving the step also needs its required dropdowns.
+        ['application_stage_type', 'excavation_reason_type', 'excavation_type'].forEach((alias) => cy.pickCardOption(alias));
+        cy.contains(`${FOOTER} button:not([disabled])`, 'Save and Continue').click();
+        step('Location Details');
+        cy.get('.workflow-nav-tab').contains('Amendments').click();
+        step('Amendments');
+
+        attemptTransfer({ applicant_n1: NEW_DIRECTOR });
+        banner('You must provide a Former Licensee to transfer a licence.');
+
+        attemptTransfer({ applicant_n1: NEW_DIRECTOR, former_licensee: NEW_DIRECTOR });
+        banner('You provided a Former Licensee who is not part of the Nominated Excavation Directors found on the Application Details page.');
+
+        attemptTransfer({ applicant_n1: NEW_DIRECTOR, former_licensee: DIRECTOR });
+        banner('You must provide a new Nominated Excavation Director to transfer a licence.');
+
+        attemptTransfer({ applicant_n1: NEW_DIRECTOR, former_licensee: DIRECTOR, new_licensee: NEW_DIRECTOR });
+        step('Excavation Report');
+
+        // Open Workflow lists both the licence granted above and this application, not yet granted.
+        cy.visit('/plugins/init-workflow');
+        openLauncher();
+        cy.then(() => [licence.number, licence.pendingId].forEach((name) => {
+            cy.get('.select2-selection[aria-label^="Select Licence"]').first().click();
+            cy.select2Search(name);
+            cy.get(REAL_OPTIONS, { timeout: 30000 }).should('contain.text', name);
+            closeLauncherDropdown();
+        }));
+    });
 });

@@ -495,6 +495,30 @@ function MultipleTileBasedComponent(title) {
 
     };
 
+    // reset() restores the snapshot taken before the widgets applied their defaults, so put them back.
+    this.resetEditorTile = function() {
+        var tile = self.tile();
+        tile.reset();
+        var snapshot = JSON.parse(tile._tileData());
+        var restored = false;
+        ko.unwrap(self.card().widgets).forEach(function(widget) {
+            var nodeId = widget.node_id();
+            var defaultValue = ko.unwrap(widget.node?.config?.defaultValue);
+            // Arches' datepicker default meaning today; the widget only converts it when it first renders.
+            if (defaultValue === 'Date of Data Entry') {
+                defaultValue = new Date().toLocaleDateString('en-CA');
+            }
+            if (defaultValue && ko.isObservable(tile.data[nodeId]) && !ko.unwrap(tile.data[nodeId])) {
+                tile.data[nodeId](defaultValue);
+                snapshot[nodeId] = defaultValue;
+                restored = true;
+            }
+        });
+        if (restored) {
+            tile._tileData(JSON.stringify(snapshot));
+        }
+    };
+
     this.addOrUpdateTile = function() {
 
         if(this.disableAdd()) return
@@ -528,7 +552,7 @@ function MultipleTileBasedComponent(title) {
         }
 
         self.tiles(tiles);
-        self.tile().reset();
+        self.resetEditorTile();
     };
 
     this.loadTileIntoEditor = (data) => {
@@ -560,11 +584,16 @@ function MultipleTileBasedComponent(title) {
        * tte wca into the coral side. This implements all fixes need for updating
        * the tiles shown in the sidebar.
        */
+      // A second save while new tiles are still in flight would create each of them twice.
+      // Not saving(): an untouched step starts with it set, which would block moving on.
+      if (self.pendingTileSaves) return;
       self.complete(false);
       self.saving(true);
       self.previouslyPersistedComponentData = [];
+      // The list is unset until the card has loaded; leaving before then saves nothing.
+      const tilesToSave = self.tiles() || [];
 
-      if (self.tiles().length === 0 && self.tilesToRemove().length === 0) {
+      if (tilesToSave.length === 0 && self.tilesToRemove().length === 0) {
         self.complete(true);
         self.loading(true);
         self.saving(false);
@@ -572,13 +601,15 @@ function MultipleTileBasedComponent(title) {
         return;
       }
 
-      const startingTileLength = self.tiles().length;
+      const startingTileLength = tilesToSave.length;
 
       const unorderedSavedData = ko.observableArray();
 
-      self.tiles().forEach((tile) => {
+      tilesToSave.forEach((tile) => {
+        self.pendingTileSaves = (self.pendingTileSaves || 0) + 1;
         tile.save(
           (response) => {
+            self.pendingTileSaves--;
             self.alert(
               new AlertViewModel(
                 'ep-alert-red',
@@ -591,8 +622,11 @@ function MultipleTileBasedComponent(title) {
               )
             );
             self.saving(false);
+            // Settles the step's save so its Save button comes back for a retry.
+            self.error(response.responseJSON?.message || 'Unable to save');
           },
           (savedTileData) => {
+            self.pendingTileSaves--;
             unorderedSavedData.push(savedTileData);
           }
         );
@@ -627,7 +661,7 @@ function MultipleTileBasedComponent(title) {
         );
       });
 
-      if (!self.tiles().length) {
+      if (!tilesToSave.length) {
         self.complete(true);
         self.loading(true);
         self.saving(false);
@@ -655,12 +689,12 @@ function MultipleTileBasedComponent(title) {
 
     this.clearEditor = function() {
         self.tileLoadedInEditor(null);
-        self.tile().reset();
+        self.resetEditorTile();
     };
 
     this.reset = function() {
         self.tileLoadedInEditor(null);
-        self.tile().reset();
+        self.resetEditorTile();
         self.initialize();
         self.loading(false);
     };
