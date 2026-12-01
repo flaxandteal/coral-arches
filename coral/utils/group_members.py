@@ -36,3 +36,16 @@ def person_members(group_ids):
         if name and id not in people:
             people[id] = name
     return people
+
+
+def groups_containing(member_id):
+    """Ids of the groups that list this resource directly among their members."""
+    from arches.app.models.models import TileModel
+    from querysets_shim.models import Group
+
+    node = Group._._node_objects_by_alias()['members']
+    tiles = TileModel.objects.filter(
+        nodegroup_id=node.nodegroup_id,
+        **{f'data__{node.nodeid}__contains': [{'resourceId': str(member_id)}]},
+    )
+    return [str(id) for id in tiles.values_list('resourceinstance_id', flat=True).distinct()]
