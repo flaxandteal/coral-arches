@@ -4,6 +4,7 @@ import koMapping from 'knockout-mapping';
 import uuid from 'uuid';
 import arches from 'arches';
 import CardComponentViewModel from 'viewmodels/card-component';
+import { referenceLabel } from 'utils/reference-values';
 import componentTemplate from 'templates/views/components/cards/default.htm';
 
 function viewModel(params) {
@@ -12,22 +13,18 @@ const NODEGROUP_ID = params.nodegroupid;
 const SEV_NODE = "3cfb8560-2a75-11f0-b5c0-62d3208fcf53";
 const LIKELIHOOD_NODE = "7487478a-2a75-11f0-b5c0-62d3208fcf53";
 const CALCULATED_RISK_NODE = "ceac4b20-2a75-11f0-b5c0-62d3208fcf53";
-const SELECTED_SEV_VALUE = ko.observable();
-const SELECTED_LIKELIHOOD_VALUE = ko.observable();
 
 CardComponentViewModel.apply(this, [params]);
 
   if (this.tile.data[SEV_NODE] && ko.isObservable(this.tile.data[SEV_NODE])) {
-    this.tile.data[SEV_NODE].subscribe(async () => {
-      const calculateRiskValue = await this.calculateRisk();
-      this.tile.data[CALCULATED_RISK_NODE](calculateRiskValue)
+    this.tile.data[SEV_NODE].subscribe(() => {
+      this.tile.data[CALCULATED_RISK_NODE](this.calculateRisk());
     })
   }
 
   if (this.tile.data[LIKELIHOOD_NODE] && ko.isObservable(this.tile.data[LIKELIHOOD_NODE])) {
-    this.tile.data[LIKELIHOOD_NODE].subscribe(async () => {
-      const calculateRiskValue = await this.calculateRisk();
-      this.tile.data[CALCULATED_RISK_NODE](calculateRiskValue)
+    this.tile.data[LIKELIHOOD_NODE].subscribe(() => {
+      this.tile.data[CALCULATED_RISK_NODE](this.calculateRisk());
     })
   }
 
@@ -43,80 +40,15 @@ CardComponentViewModel.apply(this, [params]);
     return data.tiles;
   };
 
-  this.getValFromTileID = async (tileID) => {
-    const tilesResponse = await window.fetch(
-        arches.urls.api_nodes(tileID ? `?nodeid=${tileID}` : '')
-      );
+  const scoreOf = (nodeId) => parseInt(referenceLabel(this.tile.data[nodeId]), 10);
 
-    const data = await tilesResponse.json();
+  this.calculateRisk = () => {
+    const severity = scoreOf(SEV_NODE);
+    const likelihood = scoreOf(LIKELIHOOD_NODE);
 
-    return data;
-  };
+    if (Number.isNaN(severity) || Number.isNaN(likelihood)) return 0;
 
-  this.getSeverity = async () => {
-    const value = this.tile.data[SEV_NODE]();
-    const severityList = await this.getValFromTileID(SEV_NODE);
-
-    if (severityList == null || value == null) return;
-
-    severityList[0]['config']['options'].forEach((val) => {
-        if (val.id === value) {
-            SELECTED_SEV_VALUE(val.text);
-        }
-    });
-
-    switch(SELECTED_SEV_VALUE()) {
-        case "1 - Negligible":
-            return 1;
-        case "2 - Slight":
-            return 2;
-        case "3 - Moderate":
-            return 3;
-        case "4 - Major":
-            return 4;
-        case "5 - Multiple":
-            return 5;
-        default:
-          return 0;
-      } 
-  };
-
-  this.getLikelihood = async () => {
-    const value = this.tile.data[LIKELIHOOD_NODE]();
-    const likelihoodList = await this.getValFromTileID(LIKELIHOOD_NODE);
-
-    if (likelihoodList == null || value == null) return;
-
-    likelihoodList[0]['config']['options'].forEach((val) => {
-        if (val.id === value) {
-            SELECTED_LIKELIHOOD_VALUE(val.text);
-        }
-    });
-
-    switch(SELECTED_LIKELIHOOD_VALUE()) {
-        case "1 - Very Unlikely":
-            return 1;
-        case "2 - Unlikely":
-            return 2;
-        case "3 - Possible":
-            return 3;
-        case "4 - Reasonably likely":
-            return 4;
-        case "5 - Certain":
-            return 5;
-        default:
-          return 0;
-      } 
-  };
-
-  this.calculateRisk = async () => {
-    this.severity = await this.getSeverity();
-    this.likelihood = await this.getLikelihood();
-
-    if (this.severity == null || this.likelihood == null) return 0;
-
-    const riskValue = this.severity * this.likelihood;
-    return riskValue;
+    return severity * likelihood;
   };
 
   this.getLatestTile = async () => {

@@ -88,14 +88,14 @@ describe('Going through the risk assessment Workflow', function () {
         cy.typeRichText('description', 'Automated test risk evaluation.');
         cy.pickCardOption('hazard_identification_and_risk_evaluation_value');
         cy.wait(1000);
-        cy.pickCardOption('severity_after_controls');
+        cy.pickCardOption('severity_after_controls', '3 - Moderate');
         cy.wait(1000);
-        cy.pickCardOption('likelihood_after_controls');
+        cy.pickCardOption('likelihood_after_controls', '2 - Unlikely');
         cy.wait(1000);
         cy.pickCardOption('priority');
         cy.wait(1000);
         cy.get('.widget-wrapper.risk_evaluation_after_contols input')
-            .should('not.have.value', '');
+            .should('have.value', '6');
         cy.get('.workflow-component-element').get('.btn.btn-workflow-tile.btn-success').should('be.visible').contains('Add').click();
         cy.wait(2000);
         cy.workflowNext();
