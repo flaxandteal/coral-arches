@@ -22,6 +22,7 @@ everything under it into `changelogs/vX.Y.Z.md` and leaves the headings empty ag
 ## Unreleased
 
 ### Changes
+- fix(controlled_list): Assessment Type and Area or Feature list their "1." to "22." items in numeric order, not 1, 10, 11, 2
 - ci: the static and final images build only on dev, main and the prod branch, and still build there when the ZAP scan is skipped
 - perf(dashboards): the excavation dashboard reads its licence cards off tiles like the other dashboards; the dashboard finds a user's person and groups in one query each and no longer caches, so group changes show straight away
 - fix(workflows): Licensing grants a licence number again with legacy numbers present, its Summary and cover letter read the v8 nodes, licence letters find their templates, Communications rows save, and Record Decision fills Valid Until again
@@ -41,5 +42,6 @@ everything under it into `changelogs/vX.Y.Z.md` and leaves the headings empty ag
 - fix(workflows): Evaluation Meeting's launcher lists every meeting for a building
 
 ### Notes
+- Numbered list order (migration 8024) is not part of the list XML: a re-run of `load_package` puts Assessment Type and Area or Feature back in alphabetical order until the alizarin sort order fix lands.
 - State Care: run `python manage.py plugin update -s coral/plugins/state-care-condition-survey-workflow.json` after deploying.
 - Excavation Site Visit: run `python manage.py plugin update -s coral/plugins/excavation-site-visit-workflow.json` after deploying.
