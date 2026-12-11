@@ -350,16 +350,26 @@ describe('Going through the licensing Workflow', function () {
         cy.get(`${widget('grade_d_decision')} .select2-selection`).first().should('contain.text', 'Approved');
         cy.intercept('POST', '/workflow_history/*').as('historySave');
         cy.contains(`${FOOTER} button:not([disabled])`, 'Save and Continue').click();
-        cy.contains('.ep-form-alert:visible', /Application status is "Granted"\. Licence Number: AE\/\d{4}\/\d{3}\. Click "Ok" to continue\./, { timeout: 60000 })
+        cy.contains('.ep-form-alert:visible', /Application status is "Granted"\. Licence Number: AE\/\d{4}\/\d{3}\./, { timeout: 60000 })
             .invoke('text').then((text) => { licence.number = text.match(/AE\/\d{4}\/\d{3}/)[0]; });
         cy.contains('.ep-form-alert:visible', 'With that a licence number has been generated that will now be used to identify this application.');
         cy.get('.ep-form-alert:visible .ep-form-alert-default-dismiss').should('exist');
-        cy.get('.ep-form-alert-buttons .btn:visible').contains('OK').click();
+        cy.get('.ep-form-alert-buttons .btn:visible').contains('OK');
+        step('Letter');
+        cy.get('.ep-form-alert-default-dismiss i:visible').click();
+        notShown('.ep-form-alert');
         step('Letter');
         cy.get('@historySave.all').should((calls) => {
             expect(calls.length).to.be.greaterThan(0);
             calls.filter((c) => c.response).forEach((c) => expect(c.response.statusCode).to.eq(200));
         });
+
+        // The saved grant leaves Record Decision clean.
+        cy.contains(FOOTER + ' button', 'Previous Step').click();
+        step('Record Decision');
+        cy.get(FOOTER).should('contain.text', 'Save and Continue').and('not.contain.text', 'Undo');
+        forward();
+        step('Letter');
 
         // Letter is left to the letters work.
         forward();
