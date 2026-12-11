@@ -82,9 +82,9 @@ describe('Going through the licensing Workflow', function () {
         openSelect(alias);
         cy.get('.select2-container--open .select2-search__field:visible').first().type('xxxx');
         cy.get('.select2-container--open .select2-results', { timeout: 20000 }).contains(`Create a new ${kind}`).click();
-        cy.get('#resource-creator-panel input[type="text"]:visible', { timeout: 30000 }).first().type(name);
-        cy.get('#resource-creator-panel').contains('button', 'Add').click();
-        cy.get('#resource-creator-panel').contains('button', 'Return').click();
+        cy.get('[id="resource-creator-panel"]:visible input[type="text"]:visible', { timeout: 30000 }).first().type(name);
+        cy.get('[id="resource-creator-panel"]:visible').contains('button', 'Add').click();
+        cy.get('[id="resource-creator-panel"]:visible').contains('button', 'Return').click();
         selected(alias).should('contain.text', name).and('not.contain.text', 'Undefined');
     };
 
