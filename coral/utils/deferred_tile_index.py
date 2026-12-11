@@ -10,9 +10,9 @@ arches itself, so the project carries the fix without a fork. It replaces one
 well-defined method; if arches' own `Tile.save()` gains deferral upstream, this
 becomes a no-op worth deleting.
 
-Trade-off: search becomes eventually consistent. A resource is not guaranteed to
-be findable the instant its tile save returns. Nothing in the coral workflows
-searches for a resource it has just written, which is what makes this safe here.
+Trade-off: search lags about 5s behind a save. UI that reads a resource it has
+just written (such as a picker after an inline create) must read it from the DB,
+not from search, or it sees an empty name.
 """
 
 import logging
