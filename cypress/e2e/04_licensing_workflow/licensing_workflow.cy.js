@@ -348,6 +348,7 @@ describe('Going through the licensing Workflow', function () {
         cy.get(`${widget('grade_d_decision')} .select2-selection`, { timeout: 60000 }).first().should('contain.text', 'Decline');
         cy.pickCardOption('grade_d_decision', 'Approved');
         cy.get(`${widget('grade_d_decision')} .select2-selection`).first().should('contain.text', 'Approved');
+        cy.intercept('POST', '/workflow_history/*').as('historySave');
         cy.contains(`${FOOTER} button:not([disabled])`, 'Save and Continue').click();
         cy.contains('.ep-form-alert:visible', /Application status is "Granted"\. Licence Number: AE\/\d{4}\/\d{3}\. Click "Ok" to continue\./, { timeout: 60000 })
             .invoke('text').then((text) => { licence.number = text.match(/AE\/\d{4}\/\d{3}/)[0]; });
@@ -355,6 +356,10 @@ describe('Going through the licensing Workflow', function () {
         cy.get('.ep-form-alert:visible .ep-form-alert-default-dismiss').should('exist');
         cy.get('.ep-form-alert-buttons .btn:visible').contains('OK').click();
         step('Letter');
+        cy.get('@historySave.all').should((calls) => {
+            expect(calls.length).to.be.greaterThan(0);
+            calls.filter((c) => c.response).forEach((c) => expect(c.response.statusCode).to.eq(200));
+        });
 
         // Letter is left to the letters work.
         forward();

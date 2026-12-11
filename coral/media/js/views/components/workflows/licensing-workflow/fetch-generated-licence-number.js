@@ -6,6 +6,7 @@ import arches from 'arches';
 import componentTemplate from 'templates/views/components/workflows/licensing-workflow/fetch-generated-licence-number.htm';
 import AlertViewModel from 'viewmodels/alert';
 import Cookies from 'js-cookie';
+import queueWorkflowHistory from 'utils/workflow-history-queue';
 import { hasListItem } from 'utils/reference-values';
 
 function viewModel(params) {
@@ -84,22 +85,8 @@ function viewModel(params) {
   };
 
   this.setToWorkflowHistory = async function (componentId, workflowId, key, value) {
-    const workflowHistory = {
-      workflowid: workflowId,
-      completed: false,
-      componentdata: {
-        [componentId]: {
-          [key]: value
-        }
-      }
-    };
-    await fetch(arches.urls.workflow_history + workflowId, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'X-CSRFToken': Cookies.get('csrftoken')
-      },
-      body: JSON.stringify(workflowHistory)
+    await queueWorkflowHistory(workflowId, this.workflowName, {
+      componentdata: { [componentId]: { [key]: value } }
     });
   };
 
