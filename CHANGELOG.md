@@ -22,6 +22,7 @@ everything under it into `changelogs/vX.Y.Z.md` and leaves the headings empty ag
 ## Unreleased
 
 ### Changes
+- fix(workflows): granting a licence no longer 500s on the workflow history save, and the licence number is stored in the history
 - ci: the static and final images build only on dev, main and the prod branch, and still build there when the ZAP scan is skipped
 - perf(dashboards): the excavation dashboard reads its licence cards off tiles like the other dashboards; the dashboard finds a user's person and groups in one query each and no longer caches, so group changes show straight away
 - fix(workflows): Licensing grants a licence number again with legacy numbers present, its Summary and cover letter read the v8 nodes, licence letters find their templates, Communications rows save, and Record Decision fills Valid Until again
