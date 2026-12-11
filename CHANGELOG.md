@@ -24,6 +24,7 @@ everything under it into `changelogs/vX.Y.Z.md` and leaves the headings empty ag
 ### Changes
 - fix(controlled_list): Assessment Type and Area or Feature list their "1." to "22." items in numeric order, not 1, 10, 11, 2
 - fix(workflows): Risk Assessment's risk evaluation is severity × likelihood again (#964)
+- fix(workflows): granting a licence on Record Decision moves to the Letter step without waiting for the banner, and no longer leaves Undo showing
 - fix(workflows): granting a licence no longer 500s on the workflow history save, and the licence number is stored in the history
 - ci: the static and final images build only on dev, main and the prod branch, and still build there when the ZAP scan is skipped
 - fix(activity): Activity search results show the site address (county, town or city, postcode) as their description again instead of "Undefined"; existing records refresh on resave or `manage.py es index_database`

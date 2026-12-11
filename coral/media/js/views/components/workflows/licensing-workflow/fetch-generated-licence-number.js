@@ -112,27 +112,19 @@ function viewModel(params) {
     switch (self.tile().nodegroup_id) {
       case this.STATUS_NODEGROUP:
         if (!hasListItem(ko.toJS(self.tile().data[this.STATUS_NODE]), this.STATUS_FINAL_VALUE)) {
-          params.form.complete(true);
-          params.form.saving(false);
           return;
         }
         tile = await this.fetchDecisionTile();
         if (!tile || !hasListItem(tile.data[this.CUR_D_DECISION_NODE], this.CUR_D_DECISION_APPROVED_VALUE)) {
-          params.form.complete(true);
-          params.form.saving(false);
           return;
         }
         break;
       case this.CUR_D_DECISION_NODEGROUP:
         if (!hasListItem(ko.toJS(self.tile().data[this.CUR_D_DECISION_NODE]), this.CUR_D_DECISION_APPROVED_VALUE)) {
-          params.form.complete(true);
-          params.form.saving(false);
           return;
         }
         tile = await this.fetchStatusTile();
         if (!tile || !hasListItem(tile.data[this.STATUS_NODE], this.STATUS_FINAL_VALUE)) {
-          params.form.complete(true);
-          params.form.saving(false);
           return;
         }
         break;
@@ -140,8 +132,6 @@ function viewModel(params) {
 
     const licenceNumberTile = await this.fetchLicenceNumberTile();
     if (!licenceNumberTile) {
-      params.form.complete(true);
-      params.form.saving(false);
       return;
     }
     await this.storeLicenceNumberTile(licenceNumberTile);
@@ -151,26 +141,39 @@ function viewModel(params) {
     params.pageVm.alert(
       new AlertViewModel(
         'ep-alert-blue',
-        `Application status is "Granted". Licence Number: ${licenceNumber}. Click "Ok" to continue.`,
+        `Application status is "Granted". Licence Number: ${licenceNumber}.`,
         `This application's status has been moved to "Granted". With that a licence number has been generated that will now be used to identify this application. Example 'Excavation Licence ${licenceNumber}', please use this to find the file in the future. The old application ID will still work on the search page.`,
         null,
-        () => {
-          params.form.complete(true);
-          params.form.saving(false);
-        }
+        () => {}
       )
     );
   };
 
   params.form.save = async () => {
-    await self.tile().save();
-    params.form.savedData({
+    try {
+      await self.tile().save();
+    } catch (err) {
+      params.form.error(err);
+      params.form.saving(false);
+      return;
+    }
+    const datum = {
       tileData: koMapping.toJSON(self.tile().data),
       tileId: self.tile().tileid,
       resourceInstanceId: self.tile().resourceinstance_id,
       nodegroupId: self.tile().nodegroup_id
-    });
-    await this.processLicenceNumberTile();
+    };
+    params.form.savedData(datum);
+    params.form.value(datum);
+    params.form.dirty(false);
+    try {
+      await this.processLicenceNumberTile();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      params.form.saving(false);
+      params.form.complete(true);
+    }
   };
 }
 
