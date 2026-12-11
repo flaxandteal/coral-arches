@@ -27,6 +27,7 @@ everything under it into `changelogs/vX.Y.Z.md` and leaves the headings empty ag
 - fix(workflows): granting a licence on Record Decision moves to the Letter step without waiting for the banner, and no longer leaves Undo showing
 - fix(workflows): granting a licence no longer 500s on the workflow history save, and the licence number is stored in the history
 - feat(migrations): Heritage Asset Category Type offers Vernacular on existing databases (#968)
+- fix(resource-instance-select): a resource created from a picker shows its name straight away instead of Undefined
 - ci: the static and final images build only on dev, main and the prod branch, and still build there when the ZAP scan is skipped
 - fix(activity): Activity search results show the site address (county, town or city, postcode) as their description again instead of "Undefined"; existing records refresh on resave or `manage.py es index_database`
 - perf(dashboards): the excavation dashboard reads its licence cards off tiles like the other dashboards; the dashboard finds a user's person and groups in one query each and no longer caches, so group changes show straight away

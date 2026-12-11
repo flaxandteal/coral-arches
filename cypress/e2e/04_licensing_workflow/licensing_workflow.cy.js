@@ -24,6 +24,7 @@ describe('Going through the licensing Workflow', function () {
     const NEW_DIRECTOR = 'Another Person';
     const BODY = 'Test Organisation';
     const NEW_BODY = 'Another Organisation';
+    const CREATED_BODY = `Created Organisation ${Date.now()}`;
 
     const FOOTER = '.tabbed-workflow-footer-button-container';
     const REAL_OPTIONS = '.select2-results__option:not(.loading-results):not(.select2-results__option--load-more):not(.select2-results__message)';
@@ -74,6 +75,17 @@ describe('Going through the licensing Workflow', function () {
         kinds.forEach((kind) => cy.get('.select2-container--open .select2-results')
             .should(offered ? 'contain.text' : 'not.contain.text', `Create a new ${kind}`));
         closeDropdown();
+    };
+
+    // Creating from the picker's "Create a new ..." panel puts the typed name in the row at once.
+    const createInline = (alias, kind, name) => {
+        openSelect(alias);
+        cy.get('.select2-container--open .select2-search__field:visible').first().type('xxxx');
+        cy.get('.select2-container--open .select2-results', { timeout: 20000 }).contains(`Create a new ${kind}`).click();
+        cy.get('#resource-creator-panel input[type="text"]:visible', { timeout: 30000 }).first().type(name);
+        cy.get('#resource-creator-panel').contains('button', 'Add').click();
+        cy.get('#resource-creator-panel').contains('button', 'Return').click();
+        selected(alias).should('contain.text', name).and('not.contain.text', 'Undefined');
     };
 
     const selected = (alias) => cy.get(`${widget(alias)} .rr-table-row`);
@@ -231,6 +243,7 @@ describe('Going through the licensing Workflow', function () {
         label('employing_body', 'Employing Body');
         multi('employing_body', BODY, NEW_BODY);
         noDuplicate('employing_body', BODY);
+        createInline('employing_body', 'Organization', CREATED_BODY);
 
         ['received_date_n1', 'acknowledged_date_n1'].forEach((alias) => futureDates(alias, false));
         ['proposed_start_date_n1', 'actual_start_date', 'actual_end_date'].forEach((alias) => futureDates(alias, true));
