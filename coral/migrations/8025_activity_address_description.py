@@ -20,7 +20,7 @@ def set_description(new_nodegroup, new_template, old_nodegroup):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("coral", "8023_letter_template_lists"),
+        ("coral", "8024_numbered_list_sortorder"),
     ]
 
     operations = [
