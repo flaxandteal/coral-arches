@@ -6,18 +6,23 @@ import arches from 'arches';
 import componentTemplate from 'templates/views/components/workflows/licensing-workflow/fetch-generated-licence-number.htm';
 import AlertViewModel from 'viewmodels/alert';
 import Cookies from 'js-cookie';
+import queueWorkflowHistory from 'utils/workflow-history-queue';
 import { hasListItem } from 'utils/reference-values';
 
 function viewModel(params) {
   this.LICENCE_NUMBER_NODE = '9a9e198c-c502-11ee-af34-0242ac180006';
 
-  this.STATUS_NODEGROUP = '4f0f655c-48cf-11ee-8e4e-0242ac140007';
   this.STATUS_NODE = 'a79fedae-bad5-11ee-900d-0242ac180006';
   this.STATUS_FINAL_VALUE = '1b180b5b-14e9-5361-91db-5f13e95ea176';
 
-  this.CUR_D_DECISION_NODEGROUP = 'c9f504b4-c42d-11ee-94bf-0242ac180006';
   this.CUR_D_DECISION_NODE = '2a5151f0-c42e-11ee-94bf-0242ac180006';
   this.CUR_D_DECISION_APPROVED_VALUE = '696f00b1-e806-59f0-916d-dc8a39c2ed6c';
+
+  // Granting needs both: Stage = Granted and Cur D = Approved.
+  this.GRANT_ITEMS = [
+    { node: this.STATUS_NODE, item: this.STATUS_FINAL_VALUE },
+    { node: this.CUR_D_DECISION_NODE, item: this.CUR_D_DECISION_APPROVED_VALUE }
+  ];
 
   const self = this;
   self.params = params
@@ -35,28 +40,22 @@ function viewModel(params) {
     return data.tiles;
   };
 
-  this.fetchLicenceNumberTile = async () => {
-    const tiles = await this.fetchTileData(this.resourceId(), this.LICENCE_NUMBER_NODE);
+  this.fetchSingleTile = async (nodeId) => {
+    const tiles = await this.fetchTileData(this.resourceId(), nodeId);
 
     if (tiles.length === 1) {
       return tiles[0];
     }
   };
 
-  this.fetchStatusTile = async () => {
-    const tiles = await this.fetchTileData(this.resourceId(), this.STATUS_NODE);
-
-    if (tiles.length === 1) {
-      return tiles[0];
+  this.isGranted = async () => {
+    for (const { node, item } of this.GRANT_ITEMS) {
+      const value = node in self.tile().data
+        ? ko.toJS(self.tile().data[node])
+        : (await this.fetchSingleTile(node))?.data[node];
+      if (!hasListItem(value, item)) return false;
     }
-  };
-
-  this.fetchDecisionTile = async () => {
-    const tiles = await this.fetchTileData(this.resourceId(), this.CUR_D_DECISION_NODE);
-
-    if (tiles.length === 1) {
-      return tiles[0];
-    }
+    return true;
   };
 
   this.getWorkflowHistoryData = async function (workflowid) {
@@ -84,22 +83,8 @@ function viewModel(params) {
   };
 
   this.setToWorkflowHistory = async function (componentId, workflowId, key, value) {
-    const workflowHistory = {
-      workflowid: workflowId,
-      completed: false,
-      componentdata: {
-        [componentId]: {
-          [key]: value
-        }
-      }
-    };
-    await fetch(arches.urls.workflow_history + workflowId, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'X-CSRFToken': Cookies.get('csrftoken')
-      },
-      body: JSON.stringify(workflowHistory)
+    await queueWorkflowHistory(workflowId, this.workflowName, {
+      componentdata: { [componentId]: { [key]: value } }
     });
   };
 
@@ -121,40 +106,10 @@ function viewModel(params) {
   };
 
   this.processLicenceNumberTile = async () => {
-    let tile = null;
-    switch (self.tile().nodegroup_id) {
-      case this.STATUS_NODEGROUP:
-        if (!hasListItem(ko.toJS(self.tile().data[this.STATUS_NODE]), this.STATUS_FINAL_VALUE)) {
-          params.form.complete(true);
-          params.form.saving(false);
-          return;
-        }
-        tile = await this.fetchDecisionTile();
-        if (!tile || !hasListItem(tile.data[this.CUR_D_DECISION_NODE], this.CUR_D_DECISION_APPROVED_VALUE)) {
-          params.form.complete(true);
-          params.form.saving(false);
-          return;
-        }
-        break;
-      case this.CUR_D_DECISION_NODEGROUP:
-        if (!hasListItem(ko.toJS(self.tile().data[this.CUR_D_DECISION_NODE]), this.CUR_D_DECISION_APPROVED_VALUE)) {
-          params.form.complete(true);
-          params.form.saving(false);
-          return;
-        }
-        tile = await this.fetchStatusTile();
-        if (!tile || !hasListItem(tile.data[this.STATUS_NODE], this.STATUS_FINAL_VALUE)) {
-          params.form.complete(true);
-          params.form.saving(false);
-          return;
-        }
-        break;
-    }
+    if (!(await this.isGranted())) return;
 
-    const licenceNumberTile = await this.fetchLicenceNumberTile();
+    const licenceNumberTile = await this.fetchSingleTile(this.LICENCE_NUMBER_NODE);
     if (!licenceNumberTile) {
-      params.form.complete(true);
-      params.form.saving(false);
       return;
     }
     await this.storeLicenceNumberTile(licenceNumberTile);
@@ -164,26 +119,39 @@ function viewModel(params) {
     params.pageVm.alert(
       new AlertViewModel(
         'ep-alert-blue',
-        `Application status is "Granted". Licence Number: ${licenceNumber}. Click "Ok" to continue.`,
+        `Application status is "Granted". Licence Number: ${licenceNumber}.`,
         `This application's status has been moved to "Granted". With that a licence number has been generated that will now be used to identify this application. Example 'Excavation Licence ${licenceNumber}', please use this to find the file in the future. The old application ID will still work on the search page.`,
         null,
-        () => {
-          params.form.complete(true);
-          params.form.saving(false);
-        }
+        () => {}
       )
     );
   };
 
   params.form.save = async () => {
-    await self.tile().save();
-    params.form.savedData({
+    try {
+      await self.tile().save();
+    } catch (err) {
+      params.form.error(err);
+      params.form.saving(false);
+      return;
+    }
+    const datum = {
       tileData: koMapping.toJSON(self.tile().data),
       tileId: self.tile().tileid,
       resourceInstanceId: self.tile().resourceinstance_id,
       nodegroupId: self.tile().nodegroup_id
-    });
-    await this.processLicenceNumberTile();
+    };
+    params.form.savedData(datum);
+    params.form.value(datum);
+    params.form.dirty(false);
+    try {
+      await this.processLicenceNumberTile();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      params.form.saving(false);
+      params.form.complete(true);
+    }
   };
 }
 
