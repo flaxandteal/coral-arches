@@ -151,6 +151,13 @@ describe('Going through the State Care Condition Survey Workflow', function () {
         label('priority', 'Priority');
 
         firstOption('assessment_type', '1. Access arrangements & conditions');
+        selection('assessment_type').click();
+        cy.get(REAL_OPTIONS, { timeout: 15000 }).should(($options) => {
+            const numbers = [...$options].map((option) => parseInt(option.textContent, 10));
+            expect(numbers).to.have.length(16);
+            expect(numbers).to.deep.equal(Array.from({ length: 16 }, (_, i) => i + 1));
+        });
+        cy.get('body').type('{esc}');
         firstOption('condition_score', '1 - Optimal');
         firstOption('priority', '1 - Low');
 
