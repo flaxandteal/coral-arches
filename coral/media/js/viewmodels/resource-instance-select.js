@@ -374,7 +374,7 @@ var ResourceInstanceSelectViewModel = function(params) {
                     params.complete.subscribe(function() {
                         self.select2ele.prop("disabled", "");
                         if (params.resourceid()) {
-                            window.fetch(arches.urls.search_results + "?id=" + params.resourceid())
+                            window.fetch(arches.urls.api_resources(params.resourceid()) + "?format=json")
                                 .then(function(response){
                                     if(response.ok) {
                                         return response.json();
@@ -382,7 +382,16 @@ var ResourceInstanceSelectViewModel = function(params) {
                                     throw("error");
                                 })
                                 .then(function(json) {
-                                    var item = json.results.hits.hits[0];
+                                    // The DB is read because ES still holds an empty name for a moment after the write.
+                                    var item = {
+                                        _id: params.resourceid(),
+                                        _source: {
+                                            displayname: json.displayname,
+                                            graph_id: json.graph_id,
+                                            root_ontology_class: self.graphLookup[json.graph_id]?.root?.ontologyclass
+                                        }
+                                    };
+                                    self.resourceLookup[params.resourceid()] = item;
                                     if (self.displayOntologyTable){
                                         var ret = self.makeObject(params.resourceid(), item._source);
                                         self.setValue(ret);
