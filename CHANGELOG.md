@@ -46,6 +46,7 @@ everything under it into `changelogs/vX.Y.Z.md` and leaves the headings empty ag
 - fix(workflows): merges complete (the merged asset is marked deleted with the v8 node), the merge map loads, and Relate only offers assets with an SMR number
 - test(cypress): HA designation spec follows its UAT checklist, on its own seeded asset
 - fix(workflows): Evaluation Meeting's launcher lists every meeting for a building
+- fix(dashboard): Counter on the dashboard correctly displays each item in the list
 
 ### Notes
 - Numbered list order (migration 8024) is not part of the list XML: a re-run of `load_package` puts Assessment Type and Area or Feature back in alphabetical order until the alizarin sort order fix lands.
