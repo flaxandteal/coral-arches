@@ -868,8 +868,8 @@ span.rp-tile-title {
 }
 
 .her-final-step-section {
-    padding: 0px 15px 15px 15px; 
-    display: flex; 
+    padding: 0px 15px 15px 15px;
+    display: flex;
     flex-direction: column;
 }
 
@@ -880,13 +880,13 @@ span.rp-tile-title {
 }
 
 .her-final-step-section .map-container .map {
-    height: 400px; 
+    height: 400px;
     width: 100%;
 }
 
 .final-step-section-block {
-    display: inline-flex; 
-    width: inherit; 
+    display: inline-flex;
+    width: inherit;
     justify-content: space-between;
 }
 
@@ -896,7 +896,7 @@ span.rp-tile-title {
 }
 
 .final-step-section-block-item {
-    display: flex; 
+    display: flex;
     flex-direction: column;
 }
 
@@ -919,7 +919,7 @@ span.rp-tile-title {
 }
 
 .final-step .summary-label {
-    padding-right: 5px; 
+    padding-right: 5px;
     color: #777;
 }
 
@@ -986,8 +986,8 @@ span.rp-tile-title {
 }
 
 .summary-image-metadata {
-    display: flex; 
-    flex-direction: column; 
+    display: flex;
+    flex-direction: column;
     padding: 5px 5px 10px 0px;
 }
 
@@ -1032,8 +1032,8 @@ span.rp-tile-title {
 }
 
 .dashboard-card-columns {
-    display:flex; 
-    justify-content: space-between; 
+    display:flex;
+    justify-content: space-between;
     width:100%;
     padding: 0 2rem;
     margin-bottom: 1rem;
@@ -1044,7 +1044,7 @@ span.rp-tile-title {
 }
 
 .dashboard-card-columns-alt {
-    display:flex; 
+    display:flex;
     width:100%;
     padding: 0 2rem;
     margin-bottom: 0.5rem;
@@ -1073,9 +1073,12 @@ span.rp-tile-title {
 
 .dashboard-counter-card {
     width: 300px;
-    max-height: 120px;
     margin:1.22rem 5rem;
     padding: 0 1rem 1rem 1rem;
+}
+
+.dashboard-card-body {
+    overflow: auto;
 }
 
 .planning-card {
